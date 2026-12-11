@@ -35,8 +35,9 @@ def test_style_merge_later_non_none_wins():
 
 
 def _table():
-    cols = [Column("A", style=Style(cell_halign=ColumnAlignment.AlignRight)), Column("B")]
-    rows = [Row(item=None, cells=[Cell(1), Cell(2, style=Style(cell_halign=ColumnAlignment.AlignCenter))],
+    a, b = Column("A", style=Style(cell_halign=ColumnAlignment.AlignRight)), Column("B")
+    cols = [a, b]
+    rows = [Row(item=None, cells={a: Cell(1), b: Cell(2, style=Style(cell_halign=ColumnAlignment.AlignCenter))},
                 style=Style(text_color="X"))]
     return Table(columns=cols, rows=rows, style=Style(padding=3))
 
@@ -65,3 +66,22 @@ def test_header_visible_auto():
 
 def test_columns_do_not_share_style_instances():
     assert Column("a").style is not Column("b").style
+
+
+def test_row_cell_derives_missing_cells_from_the_column_accessor():
+    a, b, c = Column("A", IndexAccessor(0)), Column("B", IndexAccessor(1)), Column("C")
+    row = Row(item=("x", "y"), cells={a: Cell("kept")})
+    assert row.cell(a).value == "kept"
+    assert row.cell(b).value == "y"
+    assert row.cell(b) is row.cell(b)  # derived once, then kept
+    assert row.cell(c).value is MISSING
+
+
+def test_cell_style_can_be_changed_in_place_or_replaced():
+    c = Cell(1)
+    assert isinstance(c.style, Style) and c.style.is_empty()
+    c.style.cell_halign = ColumnAlignment.AlignRight
+    assert c.style.cell_halign is ColumnAlignment.AlignRight
+    c.style = Style(padding=2)
+    assert c.style.padding == 2 and c.style.cell_halign is None
+    assert Cell(1).style is not Cell(2).style

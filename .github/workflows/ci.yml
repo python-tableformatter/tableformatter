@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --python 3.12 --no-dev
-      - run: uv run --with pytest pytest
+      - run: uv run --no-dev --with pytest pytest  # --no-dev stops uv run re-adding the dev group
 
   lint:
     runs-on: ubuntu-latest

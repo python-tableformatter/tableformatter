@@ -1,4 +1,5 @@
 """Value formatters."""
+from .model import MISSING, Cell, Column
 
 
 class FormatBytes:
@@ -45,3 +46,19 @@ class FormatCommas:
         if isinstance(number, str):
             number = int(number)
         return format(number, ',d')
+
+
+def cell_text(column: Column, cell: Cell) -> str:
+    """The display text for one cell, before wrapping.
+
+    A missing value is always blank. Otherwise the column's formatter decides, and it is called even for None
+    (FormatBytes relies on that). Without a formatter, None is blank and anything else goes through str().
+    """
+    value = cell.value
+    if value is MISSING:
+        return ''
+    if column.formatter is not None:
+        return column.formatter(value)
+    if value is None:
+        return ''
+    return value if isinstance(value, str) else str(value)

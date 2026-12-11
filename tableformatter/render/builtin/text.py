@@ -118,6 +118,11 @@ class TableTextWrapper(textw.TextWrapper):
             while ansi_wcswidth(shard) > space_left and shard_length > 0:
                 shard_length -= 1
                 shard = reversed_chunks[-1][:shard_length]
+            if shard_length == 0 and not cur_line:
+                # Not even one character fits (a wide character in a narrow column). Take one anyway,
+                # or wrapping would never make progress. 0.1.x looped forever here.
+                shard_length = 1
+                shard = reversed_chunks[-1][:1]
             if shard_length > 0:
                 cur_line.append(shard)
                 reversed_chunks[-1] = reversed_chunks[-1][shard_length:]

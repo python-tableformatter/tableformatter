@@ -4,7 +4,6 @@ A Table holds raw values plus display options. It produces no strings itself: a 
 """
 from __future__ import annotations
 
-import dataclasses
 import enum
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -87,6 +86,8 @@ class IndexAccessor:
     index: int
 
     def get(self, item: Any) -> Any:
+        if isinstance(item, (str, bytes, bytearray)):
+            return MISSING  # strings are values, never rows of characters
         try:
             return item[self.index]
         except (IndexError, KeyError, TypeError):
@@ -125,12 +126,15 @@ class Style:
         """Combine layers, from least to most specific: later non-None fields win."""
         values: dict[str, Any] = {}
         for layer in layers:
-            for f in dataclasses.fields(layer):
-                value = getattr(layer, f.name)
-                if value is not None:
-                    values[f.name] = value
+            values.update({name: value for name, value in vars(layer).items() if value is not None})
         return cls(**values)
 
+    def is_empty(self) -> bool:
+        """True when every field is None, so this style changes nothing."""
+        return vars(self) == _EMPTY_STYLE_VARS
+
+
+_EMPTY_STYLE_VARS: Final = dict(vars(Style()))
 
 DEFAULT_STYLE: Final = Style(
     max_width=0,
@@ -157,18 +161,51 @@ class Column:
     style: Style = field(default_factory=Style)
 
 
-@dataclass(eq=False)
 class Cell:
-    value: Any = MISSING
-    style: Style = field(default_factory=Style)
+    """One value plus optional per-cell display overrides.
+
+    The style is created only when first used: most cells never have one, and a table can have millions of cells.
+    """
+
+    __slots__ = ("_style", "value")
+
+    def __init__(self, value: Any = MISSING, style: Style | None = None) -> None:
+        self.value = value
+        self._style = style
+
+    @property
+    def style(self) -> Style:
+        if self._style is None:
+            self._style = Style()
+        return self._style
+
+    @style.setter
+    def style(self, style: Style) -> None:
+        self._style = style
+
+    def has_style(self) -> bool:
+        """True when the cell overrides anything, without creating a style."""
+        return self._style is not None and not self._style.is_empty()
+
+    def __repr__(self) -> str:
+        return f"Cell({self.value!r}, style={self._style!r})"
 
 
 @dataclass(eq=False)
 class Row:
     item: Any
     """The original row item the cells were taken from."""
-    cells: list[Cell]
+    cells: dict[Column, Cell] = field(default_factory=dict)
+    """Cells keyed by their Column object, so dropping, reordering or adding columns keeps values in place."""
     style: Style = field(default_factory=Style)
+
+    def cell(self, column: Column) -> Cell:
+        """This row's cell for a column. A column added after ingest gets its value from its accessor."""
+        found = self.cells.get(column)
+        if found is None:
+            value = column.accessor.get(self.item) if column.accessor is not None else MISSING
+            found = self.cells[column] = Cell(value)
+        return found
 
 
 @dataclass(eq=False)
@@ -191,13 +228,11 @@ class Table:
 
         Precedence, most specific first: cell, row, column, table, defaults.
         """
-        layers = [DEFAULT_STYLE, self.style, self.columns[column_index].style]
-        if row_index is not None:
-            row = self.rows[row_index]
-            layers.append(row.style)
-            if column_index < len(row.cells):
-                layers.append(row.cells[column_index].style)
-        return Style.merge(*layers)
+        column = self.columns[column_index]
+        resolved = Style.merge(DEFAULT_STYLE, self.style, column.style)
+        if row_index is None:
+            return resolved
+        return cell_style(resolved, self.rows[row_index], column)
 
     def render(self, renderer: Renderer | None = None) -> str:
         if renderer is None:
@@ -205,3 +240,24 @@ class Table:
 
             renderer = BuiltinRenderer()
         return renderer.render(self)
+
+
+def cell_style(column_style: Style, row: Row, column: Column) -> Style:
+    """One cell's effective style, given its column's already-resolved style.
+
+    Most cells have no row or cell overrides, so they share the column's style object instead of merging again.
+    """
+    return _cell_style(column_style, row, column, row.style.is_empty())
+
+
+def _cell_style(column_style: Style, row: Row, column: Column, row_style_empty: bool) -> Style:
+    cell = row.cell(column)
+    if row_style_empty and not cell.has_style():
+        return column_style
+    return Style.merge(column_style, row.style, cell.style)
+
+
+def row_cell_styles(column_styles: list[Style], row: Row, columns: list[Column]) -> list[Style]:
+    """cell_style() for every cell of a row, checking the row's own style only once."""
+    row_style_empty = row.style.is_empty()
+    return [_cell_style(style, row, column, row_style_empty) for style, column in zip(column_styles, columns, strict=True)]

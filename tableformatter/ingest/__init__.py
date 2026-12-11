@@ -33,7 +33,7 @@ def ingest(data: Any,
     else:
         table_columns = _infer_columns(items, [*inspectors, *registry.INSPECTORS])
 
-    rows = [Row(item, [Cell(_accessor(col).get(item)) for col in table_columns]) for item in items]
+    rows = [Row(item, {col: Cell(_accessor(col).get(item)) for col in table_columns}) for item in items]
     return Table(columns=table_columns, rows=rows)
 
 
@@ -42,6 +42,9 @@ def _bind_columns(columns: Sequence[str | Column]) -> list[Column]:
     for position, spec in enumerate(columns):
         if isinstance(spec, str):
             column = Column(header=spec)
+        elif not isinstance(spec, Column):
+            raise TypeError(f"columns must be header strings or tableformatter.model.Column objects, not "
+                            f"{type(spec).__name__}. The 0.1.x tf.Column() specs work with tf.generate_table().")
         else:
             # Copy the style too, so adjusting the table never changes the caller's column.
             column = dataclasses.replace(spec, style=dataclasses.replace(spec.style))

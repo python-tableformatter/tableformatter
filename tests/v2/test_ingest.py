@@ -6,7 +6,7 @@ from tableformatter.model import MISSING, CallableAccessor, Column, IndexAccesso
 
 
 def values(table):
-    return [[c.value for c in r.cells] for r in table.rows]
+    return [[r.cell(c).value for c in table.columns] for r in table.rows]
 
 
 def test_list_of_tuples_positional_columns_no_header():
@@ -74,3 +74,13 @@ def test_per_call_and_registered_handlers_take_precedence():
         assert values(tf.ingest(range(2))) == [[0, 0], [1, 1]]
     finally:
         registry.HANDLERS.pop(0)
+
+
+def test_string_rows_with_explicit_columns_are_not_split_into_characters():
+    t = tf.ingest(["ab", b"cd"], columns=["X", "Y"])
+    assert values(t) == [[MISSING, MISSING], [MISSING, MISSING]]
+
+
+def test_legacy_column_specs_get_a_clear_error():
+    with pytest.raises(TypeError, match=r"tableformatter\.model\.Column"):
+        tf.ingest([(1,)], columns=[("A", {"col.width": 5})])

@@ -6,7 +6,7 @@ from .colors import TableColors
 from .formatting import FormatBytes, FormatCommas
 from .ingest import ingest
 from .model import ColumnAlignment, Style, Table, WrapMode
-from .render.builtin import grids
+from .render.builtin import BuiltinRenderer, grids
 from .render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, SparseGrid, set_default_grid
 from .render.builtin.text import ANSI_ESCAPE_RE, ELLIPSIS, TAB_WIDTH
 
@@ -26,6 +26,7 @@ __all__ = [
     "ELLIPSIS",
     "TAB_WIDTH",
     "AlternatingRowGrid",
+    "BuiltinRenderer",
     "Column",
     "ColumnAlignment",
     "FancyGrid",
