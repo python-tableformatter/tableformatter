@@ -1,0 +1,3 @@
+.lock*
+.draft.json
+*.tmp-*
