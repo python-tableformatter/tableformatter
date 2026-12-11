@@ -67,3 +67,7 @@ extend-exclude = [
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# The wrapper's regexes are adapted from the standard library's textwrap, which builds them with % formatting.
+"tableformatter/render/builtin/text.py" = ["UP031"]
