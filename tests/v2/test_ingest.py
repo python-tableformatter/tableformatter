@@ -1,7 +1,8 @@
 import pytest
 
 import tableformatter as tf
-from tableformatter.ingest import register_handler, registry
+from tableformatter.ingest import register_handler, register_inspector, unregister_handler, unregister_inspector
+from tableformatter.ingest.handlers import Extracted
 from tableformatter.model import MISSING, CallableAccessor, Column, IndexAccessor
 
 
@@ -44,7 +45,7 @@ def test_strings_and_mappings_are_not_row_sequences():
     with pytest.raises(TypeError, match="cannot ingest str"):
         tf.ingest("abc")
     with pytest.raises(TypeError, match="cannot ingest dict"):
-        tf.ingest({"a": [1]})
+        tf.ingest({"a": 1})  # a dict of plain values gets its own handler in slice 6
     with pytest.raises(TypeError, match="no inspector for row item of type str"):
         tf.ingest(["ab", "cd"])
 
@@ -65,15 +66,16 @@ def test_per_call_and_registered_handlers_take_precedence():
         def matches(self, data):
             return isinstance(data, range)
 
-        def items(self, data):
-            return [(i, i * i) for i in data]
+        def extract(self, data):
+            return Extracted([(i, i * i) for i in data])
 
     assert values(tf.ingest(range(2), handlers=[Pairs()])) == [[0, 0], [1, 1]]
-    register_handler(Pairs())
+    pairs = Pairs()
+    register_handler(pairs)
     try:
         assert values(tf.ingest(range(2))) == [[0, 0], [1, 1]]
     finally:
-        registry.HANDLERS.pop(0)
+        unregister_handler(pairs)
 
 
 def test_string_rows_with_explicit_columns_are_not_split_into_characters():
@@ -84,3 +86,45 @@ def test_string_rows_with_explicit_columns_are_not_split_into_characters():
 def test_legacy_column_specs_get_a_clear_error():
     with pytest.raises(TypeError, match=r"tableformatter\.model\.Column"):
         tf.ingest([(1,)], columns=[("A", {"col.width": 5})])
+
+
+class _Named:
+    def __init__(self, columns):
+        self.columns = columns
+
+    def matches(self, data):
+        return isinstance(data, frozenset)
+
+    def extract(self, data):
+        return Extracted([(1, 2)], self.columns)
+
+
+def test_handler_can_supply_columns():
+    named = _Named([Column("one", IndexAccessor(0)), Column("two", IndexAccessor(1))])
+    t = tf.ingest(frozenset(), handlers=[named])
+    assert [c.header for c in t.columns] == ["one", "two"]
+    assert values(t) == [[1, 2]] and t.header_visible() is True
+
+
+def test_explicit_columns_override_handler_columns():
+    t = tf.ingest(frozenset(), ["A", "B"], handlers=[_Named([Column("one", IndexAccessor(0))])])
+    assert [c.header for c in t.columns] == ["A", "B"] and values(t) == [[1, 2]]
+
+
+def test_unregister_handler_and_inspector():
+    class Never:
+        def matches(self, data):
+            return False
+
+    h, i = Never(), Never()
+    register_handler(h)
+    register_inspector(i)
+    unregister_handler(h)
+    unregister_inspector(i)
+    with pytest.raises(ValueError):
+        unregister_handler(h)
+
+
+def test_bare_string_columns_rejected():
+    with pytest.raises(TypeError, match="single string"):
+        tf.ingest([(1, 2, 3)], columns="abc")

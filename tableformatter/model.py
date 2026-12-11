@@ -5,7 +5,7 @@ A Table holds raw values plus display options. It produces no strings itself: a 
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, Protocol
 
@@ -72,7 +72,11 @@ MISSING: Final = _Missing()
 
 
 class Accessor(Protocol):
-    """Gets one column's value out of a row item."""
+    """Gets one column's value out of a row item.
+
+    Accessors must be hashable and compare by value: inference merges the columns found on different rows by
+    their accessors.
+    """
 
     def get(self, item: Any) -> Any:
         """Return the value, or MISSING when the item has none."""
@@ -86,12 +90,33 @@ class IndexAccessor:
     index: int
 
     def get(self, item: Any) -> Any:
-        if isinstance(item, (str, bytes, bytearray)):
-            return MISSING  # strings are values, never rows of characters
+        if isinstance(item, (str, bytes, bytearray, Mapping)):
+            return MISSING  # strings are values, not rows of characters; positions are not mapping keys
         try:
             return item[self.index]
         except (IndexError, KeyError, TypeError):
             return MISSING
+
+
+@dataclass(frozen=True)
+class NameAccessor:
+    """Value of a named key (for mappings) or attribute (for anything else).
+
+    A mapping's keys win over its own methods, and mapping values are never called. A callable attribute is
+    called with no arguments, so a named method gives its result: the user asked for it by name.
+    AttributeError, even from inside a property, means the value is missing; other exceptions propagate.
+    """
+
+    name: str
+
+    def get(self, item: Any) -> Any:
+        if isinstance(item, Mapping):
+            return item[self.name] if self.name in item else MISSING
+        try:
+            value = getattr(item, self.name)
+        except AttributeError:
+            return MISSING
+        return value() if callable(value) else value
 
 
 @dataclass(frozen=True)

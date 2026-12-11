@@ -9,9 +9,17 @@ from ..model import Cell, Column, IndexAccessor, Row, Table
 from . import registry
 from .handlers import ContainerHandler
 from .inspectors import ItemInspector
-from .registry import register_handler, register_inspector
+from .registry import register_handler, register_inspector, unregister_handler, unregister_inspector
 
-__all__ = ["ContainerHandler", "ItemInspector", "ingest", "register_handler", "register_inspector"]
+__all__ = [
+    "ContainerHandler",
+    "ItemInspector",
+    "ingest",
+    "register_handler",
+    "register_inspector",
+    "unregister_handler",
+    "unregister_inspector",
+]
 
 
 def ingest(data: Any,
@@ -23,13 +31,18 @@ def ingest(data: Any,
 
     Column objects passed in are copied, never modified.
     """
+    if isinstance(columns, (str, bytes, bytearray)):
+        raise TypeError("columns must be a sequence of headers or Columns, not a single string")
     handler = next((h for h in [*handlers, *registry.HANDLERS] if h.matches(data)), None)
     if handler is None:
         raise TypeError(f"tableformatter cannot ingest {type(data).__name__}")
-    items = handler.items(data)
+    extracted = handler.extract(data)
+    items = extracted.items
 
     if columns is not None:
         table_columns = _bind_columns(columns)
+    elif extracted.columns is not None:
+        table_columns = list(extracted.columns)
     else:
         table_columns = _infer_columns(items, [*inspectors, *registry.INSPECTORS])
 

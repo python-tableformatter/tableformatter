@@ -1,3 +1,5 @@
+import pytest
+
 from tableformatter.model import (
     DEFAULT_STYLE,
     MISSING,
@@ -6,6 +8,7 @@ from tableformatter.model import (
     Column,
     ColumnAlignment,
     IndexAccessor,
+    NameAccessor,
     Row,
     Style,
     Table,
@@ -85,3 +88,49 @@ def test_cell_style_can_be_changed_in_place_or_replaced():
     c.style = Style(padding=2)
     assert c.style.padding == 2 and c.style.cell_halign is None
     assert Cell(1).style is not Cell(2).style
+
+
+class _Obj:
+    def __init__(self):
+        self.plain = 1
+        self.func_value = len
+
+    def method(self):
+        return "called"
+
+    @property
+    def prop(self):
+        return "p"
+
+    @property
+    def missing_inside(self):
+        raise AttributeError("nope")
+
+    @property
+    def broken(self):
+        raise RuntimeError("boom")
+
+
+def test_name_accessor_attributes_methods_and_properties():
+    o = _Obj()
+    assert NameAccessor("plain").get(o) == 1
+    assert NameAccessor("method").get(o) == "called"
+    assert NameAccessor("prop").get(o) == "p"
+    assert NameAccessor("nothing").get(o) is MISSING
+
+
+def test_name_accessor_property_errors():
+    assert NameAccessor("missing_inside").get(_Obj()) is MISSING
+    with pytest.raises(RuntimeError, match="boom"):
+        NameAccessor("broken").get(_Obj())
+
+
+def test_name_accessor_mapping_keys_win_and_are_not_called():
+    row = {"items": "value", "f": len}
+    assert NameAccessor("items").get(row) == "value"
+    assert NameAccessor("f").get(row) is len
+    assert NameAccessor("absent").get(row) is MISSING
+
+
+def test_index_accessor_does_not_look_up_mapping_keys():
+    assert IndexAccessor(0).get({0: "zero"}) is MISSING
