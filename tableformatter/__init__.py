@@ -4,7 +4,8 @@ import importlib.metadata
 from ._legacy import Column, Row, TableFormatter, generate_table
 from .colors import TableColors
 from .formatting import FormatBytes, FormatCommas
-from .model import ColumnAlignment, WrapMode
+from .ingest import ingest
+from .model import ColumnAlignment, Style, Table, WrapMode
 from .render.builtin import grids
 from .render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, SparseGrid, set_default_grid
 from .render.builtin.text import ANSI_ESCAPE_RE, ELLIPSIS, TAB_WIDTH
@@ -33,6 +34,8 @@ __all__ = [
     "Grid",
     "Row",
     "SparseGrid",
+    "Style",
+    "Table",
     "TableColors",
     "TableFormatter",
     "WrapMode",
@@ -43,6 +46,7 @@ __all__ = [
     "_translate_tabs",
     "_wcswidth",
     "generate_table",
+    "ingest",
     "set_default_grid",
 ]
 

@@ -1,0 +1,67 @@
+"""Turn input data into a Table."""
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Sequence
+from typing import Any
+
+from ..model import Cell, Column, IndexAccessor, Row, Table
+from . import registry
+from .handlers import ContainerHandler
+from .inspectors import ItemInspector
+from .registry import register_handler, register_inspector
+
+__all__ = ["ContainerHandler", "ItemInspector", "ingest", "register_handler", "register_inspector"]
+
+
+def ingest(data: Any,
+           columns: Sequence[str | Column] | None = None,
+           *,
+           handlers: Sequence[ContainerHandler] = (),
+           inspectors: Sequence[ItemInspector] = ()) -> Table:
+    """Build a Table from data, guessing rows and columns unless columns are given.
+
+    Column objects passed in are copied, never modified.
+    """
+    handler = next((h for h in [*handlers, *registry.HANDLERS] if h.matches(data)), None)
+    if handler is None:
+        raise TypeError(f"tableformatter cannot ingest {type(data).__name__}")
+    items = handler.items(data)
+
+    if columns is not None:
+        table_columns = _bind_columns(columns)
+    else:
+        table_columns = _infer_columns(items, [*inspectors, *registry.INSPECTORS])
+
+    rows = [Row(item, [Cell(_accessor(col).get(item)) for col in table_columns]) for item in items]
+    return Table(columns=table_columns, rows=rows)
+
+
+def _bind_columns(columns: Sequence[str | Column]) -> list[Column]:
+    bound = []
+    for position, spec in enumerate(columns):
+        if isinstance(spec, str):
+            column = Column(header=spec)
+        else:
+            # Copy the style too, so adjusting the table never changes the caller's column.
+            column = dataclasses.replace(spec, style=dataclasses.replace(spec.style))
+        if column.accessor is None:
+            column.accessor = IndexAccessor(position)
+        bound.append(column)
+    return bound
+
+
+def _infer_columns(items: list[Any], inspectors: list[ItemInspector]) -> list[Column]:
+    found: dict[Any, Column] = {}  # keyed by accessor, so the first-seen order is kept
+    for item in items:
+        inspector = next((i for i in inspectors if i.matches(item)), None)
+        if inspector is None:
+            raise TypeError(f"no inspector for row item of type {type(item).__name__}")
+        for column in inspector.columns(item):
+            found.setdefault(column.accessor, column)
+    return list(found.values())
+
+
+def _accessor(column: Column):
+    assert column.accessor is not None  # bound or inferred columns always have one
+    return column.accessor
