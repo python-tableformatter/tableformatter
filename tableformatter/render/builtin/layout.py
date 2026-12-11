@@ -60,9 +60,10 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
     cells = []
     row_heights = []
     cell_styles = []
+    row_merges: dict[tuple, list[Style]] = {}
     for row, row_lines in zip(table.rows, raw_cells, strict=True):
         wrapped_row = []
-        styles = row_cell_styles(column_styles, row, table.columns)
+        styles = row_cell_styles(column_styles, row, table.columns, row_merges)
         cell_styles.append(styles)
         for i, lines in enumerate(row_lines):
             line_max = max_widths[i]

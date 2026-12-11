@@ -282,7 +282,24 @@ def _cell_style(column_style: Style, row: Row, column: Column, row_style_empty: 
     return Style.merge(column_style, row.style, cell.style)
 
 
-def row_cell_styles(column_styles: list[Style], row: Row, columns: list[Column]) -> list[Style]:
-    """cell_style() for every cell of a row, checking the row's own style only once."""
-    row_style_empty = row.style.is_empty()
-    return [_cell_style(style, row, column, row_style_empty) for style, column in zip(column_styles, columns, strict=True)]
+def row_cell_styles(column_styles: list[Style], row: Row, columns: list[Column],
+                    row_merges: dict[tuple, list[Style]] | None = None) -> list[Style]:
+    """cell_style() for every cell of a row, checking the row's own style only once.
+
+    row_merges caches column styles merged with a row style, keyed by the row style's values, so that many rows
+    with equal styles (say, the same text colour) merge with each column once rather than once per cell. Pass the
+    same dict for every row of one table.
+    """
+    if row.style.is_empty():
+        return [_cell_style(style, row, column, True) for style, column in zip(column_styles, columns, strict=True)]
+    key = tuple(vars(row.style).values())
+    merged = row_merges.get(key) if row_merges is not None else None
+    if merged is None:
+        merged = [Style.merge(style, row.style) for style in column_styles]
+        if row_merges is not None:
+            row_merges[key] = merged
+    styles = []
+    for style, column in zip(merged, columns, strict=True):
+        cell = row.cell(column)
+        styles.append(Style.merge(style, cell.style) if cell.has_style() else style)
+    return styles
