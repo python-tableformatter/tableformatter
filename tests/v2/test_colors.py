@@ -1,0 +1,63 @@
+import sys
+
+import pytest
+
+import tableformatter as tf
+from tableformatter import Palette
+from tableformatter.model import Style
+
+
+def test_palette_for_library_colorama():
+    colorama = pytest.importorskip("colorama")
+    p = Palette.for_library("colorama")
+    assert p.text_yellow == colorama.Fore.LIGHTYELLOW_EX and p.bg_row == colorama.Back.LIGHTBLACK_EX
+    assert p.reset == colorama.Style.NORMAL + colorama.Fore.RESET + colorama.Back.RESET
+
+
+def test_palette_for_library_colored():
+    colored = pytest.importorskip("colored")
+    colored.set_tty_aware(False)  # colored emits nothing when output is not a terminal
+    try:
+        p = Palette.for_library("colored")
+    finally:
+        colored.set_tty_aware(True)
+    assert (p.text_yellow, p.bg_row, p.bold, p.reset) == ("\x1b[38;5;226m", "\x1b[48;5;244m", "\x1b[1m", "\x1b[0m")
+
+
+def test_palette_none_and_unknown():
+    assert Palette.for_library("none") == Palette()
+    with pytest.raises(ValueError):
+        Palette.for_library("rainbow")
+
+
+def test_palette_for_missing_library_raises(monkeypatch):
+    monkeypatch.setitem(sys.modules, "colored", None)
+    with pytest.raises(ImportError, match="colored"):
+        Palette.for_library("colored")
+
+
+def test_renderer_palette_is_per_renderer_and_leaves_globals_and_grid_alone():
+    grid = tf.AlternatingRowGrid()
+    t = tf.ingest([("a",), ("b",)], columns=["H"])
+    t.rows[0].style = Style(text_color="<C>")
+    palette = Palette(bold="<B>", reset="<R>", bg_row="<ALT>", bg_reset="<BR>")
+    out = t.render(tf.BuiltinRenderer(grid=grid, palette=palette))
+    assert "<B>H" in out and "<C>a <R>" in out and "<ALT>" in out
+    assert tf.TableColors.BOLD == "" and grid.palette is None
+
+
+def test_renderer_palette_by_library_name():
+    colorama = pytest.importorskip("colorama")
+    out = tf.ingest([("a",)], columns=["H"]).render(tf.BuiltinRenderer(palette="colorama"))
+    assert colorama.Style.BRIGHT in out
+
+
+def test_table_colors_global_still_works():
+    colorama = pytest.importorskip("colorama")
+    try:
+        tf.TableColors.set_color_library("colorama")
+        assert tf.TableColors.TEXT_COLOR_YELLOW == colorama.Fore.LIGHTYELLOW_EX
+        assert tf.TableColors.palette() == Palette.for_library("colorama")
+        assert colorama.Style.BRIGHT in tf.ingest([("a",)], columns=["H"]).render()
+    finally:
+        tf.TableColors.set_color_library("none")

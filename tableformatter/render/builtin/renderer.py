@@ -4,7 +4,9 @@ The drawing is ported from the 0.1.x TableFormatter.generate_table so that outpu
 """
 from __future__ import annotations
 
-from ...colors import TableColors
+import copy
+
+from ...colors import Palette, TableColors
 from ...model import ColumnAlignment, Table
 from .grids import Grid, get_default_grid
 from .layout import Layout, compute_layout
@@ -26,26 +28,34 @@ def _mapped_line(line: int, height: int, lines: list[str], valign: ColumnAlignme
 
 
 class BuiltinRenderer:
-    """Draws tables as text. With no grid given, the default grid at render time is used."""
+    """Draws tables as text.
 
-    def __init__(self, grid: Grid | None = None) -> None:
+    With no grid given, the default grid at render time is used. The palette may be a Palette or a colour
+    library name ('colored', 'colorama', 'none'); with none given, the global TableColors at render time is used.
+    """
+
+    def __init__(self, grid: Grid | None = None, palette: Palette | str | None = None) -> None:
         self.grid = grid
+        self.palette = Palette.for_library(palette) if isinstance(palette, str) else palette
 
     def render(self, table: Table) -> str:
         if not table.columns:
             return ''
-        grid = self.grid if self.grid is not None else get_default_grid()
+        palette = self.palette if self.palette is not None else TableColors.palette()
+        grid = copy.copy(self.grid if self.grid is not None else get_default_grid())
+        grid.palette = palette  # on a copy, so the caller's grid is never changed
         show_header = table.header_visible() and grid.show_header
         layout = compute_layout(table, show_header)
-        return _Drawing(table, grid, layout, table.row_header).draw()
+        return _Drawing(table, grid, layout, table.row_header, palette).draw()
 
 
 class _Drawing:
-    def __init__(self, table: Table, grid: Grid, layout: Layout, row_header: bool) -> None:
+    def __init__(self, table: Table, grid: Grid, layout: Layout, row_header: bool, palette: Palette) -> None:
         self.table = table
         self.grid = grid
         self.layout = layout
         self.row_header = row_header
+        self.palette = palette
         self.out: list[str] = []
 
     def draw(self) -> str:
@@ -104,7 +114,7 @@ class _Drawing:
                 if 0 <= mapped < len(lines):
                     text = pad_to_width(lines[mapped], pad_char=grid.cell_pad_char,
                                         align=styles[i].header_halign, width=layout.widths[i])
-                    out.append(TableColors.BOLD + text + TableColors.RESET)
+                    out.append(self.palette.bold + text + self.palette.reset)
                 else:
                     out.append(_fill(grid.cell_pad_char, layout.widths[i]))
                 out.append(pad)
@@ -133,7 +143,7 @@ class _Drawing:
                 out.append(color + text if colorize else text)
                 out.append(pad)
                 if colorize:
-                    out.append(TableColors.RESET)
+                    out.append(self.palette.reset)
             if grid.border_right:
                 out.append(grid.border_right_span(row_index))
             out.append('\n')

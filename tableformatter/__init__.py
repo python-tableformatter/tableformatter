@@ -2,7 +2,7 @@
 import importlib.metadata
 
 from ._legacy import Column, Row, TableFormatter, generate_table
-from .colors import TableColors
+from .colors import Palette, TableColors
 from .formatting import FormatBytes, FormatCommas
 from .ingest import ingest
 from .model import ColumnAlignment, Style, Table, WrapMode
@@ -33,6 +33,7 @@ __all__ = [
     "FormatBytes",
     "FormatCommas",
     "Grid",
+    "Palette",
     "Row",
     "SparseGrid",
     "Style",

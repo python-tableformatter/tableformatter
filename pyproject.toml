@@ -37,7 +37,7 @@ Homepage = "https://github.com/python-tableformatter/tableformatter"
 Issues = "https://github.com/python-tableformatter/tableformatter/issues"
 
 [dependency-groups]
-dev = ["pytest", "pytest-cov", "ruff", "numpy", "pandas", "colorama"]
+dev = ["pytest", "pytest-cov", "ruff", "numpy", "pandas", "colorama", "colored"]
 
 [tool.hatch.version]
 source = "vcs"

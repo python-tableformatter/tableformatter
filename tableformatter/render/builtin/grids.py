@@ -1,12 +1,14 @@
 """Grid styles for the built-in renderer."""
 import abc
 
-from ...colors import TableColors
+from ...colors import Palette, TableColors
 
 
 class Grid(abc.ABC):
     """Abstract class representing a table grid which may or may not have lines dividing rows and/or columns."""
     def __init__(self):
+        self.palette: Palette | None = None
+        """Colours for this grid's own defaults. None means the global TableColors."""
         self.can_wrap = True
         self.show_header = False
 
@@ -162,10 +164,16 @@ class AlternatingRowGrid(FancyGrid):
         self.bg_alt = bg_alternate
         self.bg_reset = bg_reset
 
+    def _default_bg_reset(self) -> str:
+        return self.palette.bg_reset if self.palette is not None else TableColors.BG_RESET
+
+    def _default_bg_row(self) -> str:
+        return self.palette.bg_row if self.palette is not None else TableColors.BG_COLOR_ROW
+
     def border_left_span(self, row_index: int | None) -> str:
-        bg_reset = self.bg_reset if self.bg_reset is not None else TableColors.BG_RESET
-        bg_primary = self.bg_primary if self.bg_primary is not None else TableColors.BG_RESET
-        bg_alt = self.bg_alt if self.bg_alt is not None else TableColors.BG_COLOR_ROW
+        bg_reset = self.bg_reset if self.bg_reset is not None else self._default_bg_reset()
+        bg_primary = self.bg_primary if self.bg_primary is not None else self._default_bg_reset()
+        bg_alt = self.bg_alt if self.bg_alt is not None else self._default_bg_row()
 
         prefix = bg_reset + '║'
         color = bg_reset
@@ -177,13 +185,13 @@ class AlternatingRowGrid(FancyGrid):
         return prefix + color
 
     def border_right_span(self, row_index: int | None) -> str:
-        bg_reset = self.bg_reset if self.bg_reset is not None else TableColors.BG_RESET
+        bg_reset = self.bg_reset if self.bg_reset is not None else self._default_bg_reset()
         return bg_reset + '║'
 
     def col_divider_span(self, row_index: int | None) -> str:
-        bg_reset = self.bg_reset if self.bg_reset is not None else TableColors.BG_RESET
-        bg_primary = self.bg_primary if self.bg_primary is not None else TableColors.BG_RESET
-        bg_alt = self.bg_alt if self.bg_alt is not None else TableColors.BG_COLOR_ROW
+        bg_reset = self.bg_reset if self.bg_reset is not None else self._default_bg_reset()
+        bg_primary = self.bg_primary if self.bg_primary is not None else self._default_bg_reset()
+        bg_alt = self.bg_alt if self.bg_alt is not None else self._default_bg_row()
 
         color = bg_reset
         if isinstance(row_index, int):
@@ -194,9 +202,9 @@ class AlternatingRowGrid(FancyGrid):
         return color + '│'
 
     def header_col_divider_span(self, row_index: int | None) -> str:
-        bg_reset = self.bg_reset if self.bg_reset is not None else TableColors.BG_RESET
-        bg_primary = self.bg_primary if self.bg_primary is not None else TableColors.BG_RESET
-        bg_alt = self.bg_alt if self.bg_alt is not None else TableColors.BG_COLOR_ROW
+        bg_reset = self.bg_reset if self.bg_reset is not None else self._default_bg_reset()
+        bg_primary = self.bg_primary if self.bg_primary is not None else self._default_bg_reset()
+        bg_alt = self.bg_alt if self.bg_alt is not None else self._default_bg_row()
 
         color = bg_reset
         if isinstance(row_index, int):
