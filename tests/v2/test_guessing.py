@@ -114,6 +114,13 @@ def test_dict_of_scalars_is_key_value_rows():
                                                        "╚══════╩════════╝\n")
 
 
+def test_dict_mixing_scalars_and_containers_is_key_value_rows():
+    t = tf.ingest({"name": "widget", "tags": ["a", "b"], "maker": {"city": "Oslo"}})
+    assert values(t) == [["name", "widget"], ["tags", ["a", "b"]], ["maker", {"city": "Oslo"}]]
+    t.nesting_depth = 1
+    assert "city ║ Oslo" in t.render(tf.BuiltinRenderer(grid=GRID))
+
+
 def test_dict_of_strings_is_key_value_rows_not_characters():
     assert values(tf.ingest({"a": "xyz", "b": "pq"})) == [["a", "xyz"], ["b", "pq"]]
 

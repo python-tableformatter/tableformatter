@@ -256,3 +256,9 @@ class InnerGrid(Grid):
 
     def header_col_divider_span(self, row_index: int | None) -> str:
         return '║'
+
+    def border_left_span(self, row_index: int | None) -> str:
+        return ''
+
+    def border_right_span(self, row_index: int | None) -> str:
+        return ''

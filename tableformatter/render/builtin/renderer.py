@@ -50,7 +50,10 @@ class BuiltinRenderer:
 
     def _nested(self, table: Table) -> str:
         """A table that sits inside a cell: drawn with inner lines only."""
-        return BuiltinRenderer(grid=InnerGrid(), palette=self.palette).render(table).rstrip('\n')
+        lines = BuiltinRenderer(grid=InnerGrid(), palette=self.palette).render(table).splitlines()
+        if table.columns and min(table.resolve_style(0).padding or 0, table.resolve_style(-1).padding or 0) >= 1:
+            lines = [line[1:-1] for line in lines]  # the outer cell already pads the edges
+        return '\n'.join(lines)
 
 
 class _Drawing:

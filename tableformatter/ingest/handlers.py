@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from ..model import Column, IndexAccessor, ScalarAccessor, is_record, is_scalar
+from ..model import Column, IndexAccessor, ItemAccessor, is_record, is_scalar
 
 
 @dataclass
@@ -46,8 +46,8 @@ class MappingHandler:
     """Dicts and other mappings. What the values are decides the shape:
 
     - all lists or tuples of one length: the keys are columns, one row per position (as in 0.1.x);
-    - all scalars: one row per key, with the key and its value;
-    - anything else (objects, dicts, lists of different lengths): one row per key, the key first, then the
+    - any scalar among them (a record, like a JSON object): one row per key, with the key and its value;
+    - otherwise (all objects, dicts, or lists of different lengths): one row per key, the key first, then the
       value's own columns.
     """
 
@@ -59,8 +59,8 @@ class MappingHandler:
         if all(isinstance(value, (list, tuple)) for value in values) and len({len(value) for value in values}) <= 1:
             columns = [Column(str(key), accessor=IndexAccessor(i)) for i, key in enumerate(data)]
             return Extracted(list(zip(*values, strict=True)), columns)
-        if all(is_scalar(value) for value in values):
-            return Extracted(values, [Column(None, accessor=ScalarAccessor())], keys=list(data), row_header=True)
+        if any(is_scalar(value) for value in values):
+            return Extracted(values, [Column(None, accessor=ItemAccessor())], keys=list(data), row_header=True)
         return Extracted(values, keys=list(data), row_header=True)
 
 

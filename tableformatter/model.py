@@ -202,6 +202,14 @@ class ScalarAccessor:
 
 
 @dataclass(frozen=True)
+class ItemAccessor:
+    """The row item itself, whatever it is (the value column of key/value rows)."""
+
+    def get(self, item: Any) -> Any:
+        return item
+
+
+@dataclass(frozen=True)
 class LabelAccessor:
     """A column given only by name: a key or attribute of mapping and object rows, a position of sequence rows."""
 
