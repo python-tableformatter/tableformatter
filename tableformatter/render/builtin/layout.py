@@ -29,8 +29,47 @@ class Layout:
     """[row][column] -> resolved style of each cell."""
 
 
-def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], str] = str) -> Layout:
-    """Texts, widths and wrapping for a table. `nested` draws a table that sits inside a cell."""
+def fit_widths(widths: list[int], minimums: list[int], available: int) -> list[int]:
+    """Narrow columns so that together they take at most `available` characters.
+
+    The widest columns give way first: every column wider than a common cap is cut to the cap, and the cap is
+    the largest that fits. No column goes below its minimum or below one character, so the result can still be
+    too wide when there are very many columns.
+    """
+    if sum(widths) <= available:
+        return list(widths)
+    floors = [min(width, max(1, minimum)) for width, minimum in zip(widths, minimums, strict=True)]
+
+    def fitted(cap: int) -> list[int]:
+        return [max(min(width, cap), floor) for width, floor in zip(widths, floors, strict=True)]
+
+    low, high = 0, max(widths, default=0)
+    while low < high:  # the largest cap that fits
+        middle = (low + high + 1) // 2
+        if sum(fitted(middle)) <= available:
+            low = middle
+        else:
+            high = middle - 1
+    result = fitted(low)
+    spare = available - sum(result)
+    for i, width in enumerate(widths):  # hand out what rounding left over, left to right
+        if spare <= 0:
+            break
+        if result[i] < width:
+            result[i] += 1
+            spare -= 1
+    return result
+
+
+def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], str] = str, *,
+                   limit: int | None = None, frame: int = 0, fixed_widths: list[int] | None = None) -> Layout:
+    """Texts, widths and wrapping for a table.
+
+    :param nested: draws a table that sits inside a cell
+    :param limit: the most characters a whole line of the table may take, or None for no limit
+    :param frame: how many of those characters the grid's borders and dividers take
+    :param fixed_widths: use these column widths instead of measuring (for rows streamed after the first ones)
+    """
     column_count = len(table.columns)
     column_styles = [table.resolve_style(i) for i in range(column_count)]
     max_widths = [style.max_width or 0 for style in column_styles]
@@ -75,11 +114,22 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
             for i, lines in enumerate(row_lines):
                 style = styles[i]
                 natural = max(map(display_width, lines)) if lines else 0
-                limit = style.max_width or 0
-                widths[i] = max(widths[i], min(natural, limit) if limit > 0 else natural, style.min_width or 0)
+                own_max = style.max_width or 0
+                widths[i] = max(widths[i], min(natural, own_max) if own_max > 0 else natural, style.min_width or 0)
         widths = [max(width, style.min_width or 0) for width, style in zip(widths, column_styles, strict=True)]
     if sample is not None:
         widths = [max(width, 1) for width in widths]  # a later value needs at least one character to wrap into
+
+    # caps[i]: a width every cell of the column must fit, on top of its own maximum (None: no such width).
+    caps: list[int | None] = [None] * column_count
+    if fixed_widths is not None:
+        widths = list(fixed_widths)
+        caps = list(widths)
+    elif limit is not None:
+        available = limit - frame - 2 * sum(style.padding or 0 for style in column_styles)
+        fitted = fit_widths(widths, [style.min_width or 0 for style in column_styles], available)
+        caps = [new if new < old else None for new, old in zip(fitted, widths, strict=True)]
+        widths = fitted
 
     header = None
     header_height = 0
@@ -87,8 +137,12 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
         header = []
         for i, lines in enumerate(header_lines):
             wrapped = []
+            header_max = max_widths[i]
+            cap = caps[i]
+            if cap is not None and not 0 < header_max <= cap:
+                header_max = cap
             for text in lines:
-                wrapped.extend(text_wrap(text, width=max_widths[i]) if display_width(text) > max_widths[i] > 0 else [text])
+                wrapped.extend(text_wrap(text, width=header_max) if display_width(text) > header_max > 0 else [text])
             header.append(wrapped)
         header_height = max([1, *(len(lines) for lines in header)])
 
@@ -100,8 +154,9 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
         for i, lines in enumerate(row_lines):
             style = styles[i]
             line_max = max_widths[i] if uniform else style.max_width or 0
-            if late and not 0 < line_max <= widths[i]:
-                line_max = widths[i]  # past the sample: fit the frozen width
+            cap = widths[i] if late else caps[i]  # past the sample, the frozen width is the cap
+            if cap is not None and not 0 < line_max <= cap:
+                line_max = cap
             if line_max <= 0:
                 wrapped_row.append(lines)  # no maximum width: nothing to wrap or measure again
                 continue

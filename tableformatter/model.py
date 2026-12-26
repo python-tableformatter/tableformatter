@@ -446,6 +446,8 @@ class Table:
     """The first column is drawn as a header column."""
     sample: int | None = None
     """Measure column widths on the first N rows only; later, wider cells wrap to the width found. None: all rows."""
+    max_table_width: int | None = None
+    """The most characters a line of the drawn table may take; the widest columns are narrowed to fit. None: no limit."""
     formatters: dict[type, Callable[[Any], str]] = field(default_factory=dict)
     """Type formatters for this table: they apply to values of a type (or a subclass) in any column."""
     nesting_depth: int = 0
@@ -510,7 +512,8 @@ class Table:
 
         return Table(columns=new_columns, rows=new_rows, style=copy.copy(self.style),
                      show_header=heading_source is not None, row_header=header_visible,
-                     formatters=self.formatters, nesting_depth=self.nesting_depth, options=self.options)
+                     max_table_width=self.max_table_width, formatters=self.formatters,
+                     nesting_depth=self.nesting_depth, options=self.options)
 
     def flatten(self, column: Column) -> list[Column]:
         """Replace a column by one column per field of its values, named parent.child. One level per call.

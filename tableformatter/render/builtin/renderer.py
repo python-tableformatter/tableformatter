@@ -5,12 +5,15 @@ The drawing is ported from the 0.1.x TableFormatter.generate_table so that outpu
 from __future__ import annotations
 
 import copy
+import dataclasses
+import shutil
+from collections.abc import Iterable, Iterator
 
 from ...colors import Palette, TableColors
-from ...model import ColumnAlignment, Table
+from ...model import ColumnAlignment, Row, Table
 from .grids import Grid, InnerGrid, get_default_grid
 from .layout import Layout, compute_layout
-from .text import pad_to_width
+from .text import ansi_wcswidth, pad_to_width
 
 
 def _fill(char: str, width: int) -> str:
@@ -30,23 +33,55 @@ def _mapped_line(line: int, height: int, lines: list[str], valign: ColumnAlignme
 class BuiltinRenderer:
     """Draws tables as text.
 
-    With no grid given, the default grid at render time is used. The palette may be a Palette or a colour
-    library name ('colored', 'colorama', 'none'); with none given, the global TableColors at render time is used.
+    :param grid: the grid style; the default grid at render time when None
+    :param palette: a Palette or a colour library name ('colored', 'colorama', 'none'); the global TableColors at
+        render time when None
+    :param width: the most characters a line may take: a number, or "terminal" for the terminal's width at
+        render time. Overrides the table's own max_table_width. None: the table's setting.
     """
 
-    def __init__(self, grid: Grid | None = None, palette: Palette | str | None = None) -> None:
+    def __init__(self, grid: Grid | None = None, palette: Palette | str | None = None,
+                 width: int | str | None = None) -> None:
+        if isinstance(width, str) and width != "terminal":
+            raise ValueError(f'width must be a number or "terminal", not {width!r}')
         self.grid = grid
         self.palette = Palette.for_library(palette) if isinstance(palette, str) else palette
+        self.width = width
 
     def render(self, table: Table) -> str:
+        return ''.join(self.stream(table))
+
+    def stream(self, table: Table, more_rows: Iterable[list[Row]] = ()) -> Iterator[str]:
+        """Draw a table in pieces: first everything up to its last row, then each later batch of rows as it
+        arrives from `more_rows`, then the bottom border.
+
+        Rows in `more_rows` are drawn with the column widths of the first piece; wider values wrap or truncate.
+        """
         if not table.columns:
-            return ''
+            return
         palette = self.palette if self.palette is not None else TableColors.palette()
         grid = copy.copy(self.grid if self.grid is not None else get_default_grid())
         grid.palette = palette  # on a copy, so the caller's grid is never changed
         show_header = table.header_visible() and grid.show_header
-        layout = compute_layout(table, show_header, nested=self._nested)
-        return _Drawing(table, grid, layout, table.row_header, palette).draw()
+        limit = table.max_table_width if self.width is None else self.width
+        if limit == "terminal":
+            limit = shutil.get_terminal_size().columns
+        frame = 0
+        if limit is not None:
+            frame = (ansi_wcswidth(grid.border_left_span(None)) if grid.border_left else 0) \
+                + (ansi_wcswidth(grid.border_right_span(None)) if grid.border_right else 0) \
+                + ((len(table.columns) - 1) * ansi_wcswidth(grid.col_divider_span(None)) if grid.col_divider else 0)
+        layout = compute_layout(table, show_header, nested=self._nested, limit=limit, frame=frame)
+        drawing = _Drawing(grid, layout, table.row_header, palette)
+        yield drawing.top() + drawing.rows()
+
+        drawn = len(table.rows)
+        for rows in more_rows:
+            batch = dataclasses.replace(table, rows=rows, sample=None)
+            batch_layout = compute_layout(batch, False, nested=self._nested, fixed_widths=layout.widths)
+            yield _Drawing(grid, batch_layout, table.row_header, palette, first_row=drawn).rows()
+            drawn += len(rows)
+        yield drawing.bottom()
 
     def _nested(self, table: Table) -> str:
         """A table that sits inside a cell: drawn with inner lines only."""
@@ -57,15 +92,23 @@ class BuiltinRenderer:
 
 
 class _Drawing:
-    def __init__(self, table: Table, grid: Grid, layout: Layout, row_header: bool, palette: Palette) -> None:
-        self.table = table
+    """Draws one layout. `first_row` is the table-wide index of the layout's first row (for streamed batches)."""
+
+    def __init__(self, grid: Grid, layout: Layout, row_header: bool, palette: Palette, first_row: int = 0) -> None:
         self.grid = grid
         self.layout = layout
         self.row_header = row_header
         self.palette = palette
+        self.first_row = first_row
         self.out: list[str] = []
 
-    def draw(self) -> str:
+    def _take(self) -> str:
+        text = ''.join(self.out)
+        self.out = []
+        return text
+
+    def top(self) -> str:
+        """The top border, the header and the line under it."""
         grid = self.grid
         if grid.border_top:
             self._rule(grid.border_top_left, grid.border_top_span, grid.border_top_col_divider,
@@ -76,15 +119,24 @@ class _Drawing:
                 self._rule(grid.border_left_header_divider, grid.border_header_divider_span,
                            grid.border_header_col_divider, grid.border_header_header_col_divider,
                            grid.border_right_header_divider)
-        for row_index in range(len(self.layout.cells)):
-            if row_index > 0 and grid.row_divider:
+        return self._take()
+
+    def rows(self) -> str:
+        """Every row of the layout, each after a row divider unless it is the table's first row."""
+        grid = self.grid
+        for index in range(len(self.layout.cells)):
+            if self.first_row + index > 0 and grid.row_divider:
                 self._rule(grid.border_left_row_divider, grid.row_divider_span, grid.row_divider_col_divider,
                            grid.row_divider_header_col_divider, grid.border_right_row_divider)
-            self._row(row_index)
+            self._row(index)
+        return self._take()
+
+    def bottom(self) -> str:
+        grid = self.grid
         if grid.border_bottom:
             self._rule(grid.border_bottom_left, grid.border_bottom_span, grid.border_bottom_col_divider,
                        grid.border_bottom_header_col_divider, grid.border_bottom_right)
-        return ''.join(self.out)
+        return self._take()
 
     def _rule(self, left: str, span: str, divider: str, header_divider: str, right: str) -> None:
         """A horizontal line: top border, header divider, row divider or bottom border."""
@@ -129,11 +181,12 @@ class _Drawing:
                 out.append(grid.border_right_span(None))
             out.append('\n')
 
-    def _row(self, row_index: int) -> None:
+    def _row(self, index: int) -> None:
         grid, out, layout = self.grid, self.out, self.layout
-        cells = layout.cells[row_index]
-        height = layout.row_heights[row_index]
-        styles = layout.cell_styles[row_index]
+        cells = layout.cells[index]
+        height = layout.row_heights[index]
+        styles = layout.cell_styles[index]
+        row_index = self.first_row + index  # grids colour alternate rows by the table-wide index
         for line in range(height):
             if grid.border_left:
                 out.append(grid.border_left_span(row_index))

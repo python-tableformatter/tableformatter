@@ -18,6 +18,7 @@ from .render.builtin.text import display_width as _printable_width
 from .render.builtin.text import pad_to_width as _pad_columns
 from .render.builtin.text import text_wrap as _text_wrap
 from .render.builtin.text import translate_tabs as _translate_tabs
+from .stream import stream
 
 __version__ = importlib.metadata.version("tableformatter")
 
@@ -60,6 +61,7 @@ __all__ = [
     "register_handler",
     "register_inspector",
     "set_default_grid",
+    "stream",
     "unregister_formatter",
     "unregister_handler",
     "unregister_inspector",

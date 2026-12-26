@@ -87,9 +87,7 @@ def ingest(data: Any,
 def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOptions) -> Table:
     handler = next(h for h in [*options.handlers, *registry.HANDLERS] if h.matches(data))
     extracted = handler.extract(data)
-    # A tf.Row among the data carries one row's options: take its item and keep its style.
-    given = [item if type(item) is Row else None for item in extracted.items]
-    items = [item if row is None else row.item for item, row in zip(extracted.items, given, strict=True)]
+    items = [item.item if type(item) is Row else item for item in extracted.items]  # tf.Row wraps one row's item
     sampled = items if options.sample is None else items[:options.sample]
     all_inspectors = options.all_inspectors()
 
@@ -101,13 +99,7 @@ def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOp
         table_columns = _infer_columns(sampled, all_inspectors)
     table_columns = _expand_flattened(table_columns, sampled, all_inspectors)
 
-    accessors = [(column, column.accessor) for column in table_columns]
-    rows = [Row.of(item, {column: Cell(accessor.get(item)) for column, accessor in accessors}) for item in items]
-    for row, source in zip(rows, given, strict=True):
-        if source is not None:
-            row.style = copy.copy(source.style)
-    if options.inspect.annotations:
-        _apply_class_row_options(rows, options)
+    rows = build_rows(extracted.items, table_columns, options)
 
     row_header = extracted.row_header
     if extracted.keys is not None:
@@ -117,6 +109,27 @@ def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOp
             row.cells[key_column] = Cell(key)
     return Table(columns=table_columns, rows=rows, row_header=row_header and extracted.keys is not None,
                  sample=options.sample, options=options)
+
+
+def build_rows(items: Sequence[Any], columns: Sequence[Column], options: IngestOptions) -> list[Row]:
+    """Rows for these items under already-bound columns.
+
+    A tf.Row among the items carries one row's options: its item is used and its style kept. Row options a
+    class declares in __tableformatter__ are applied to rows that have none of their own.
+    """
+    accessors = [(column, column.accessor) for column in columns]
+    rows = []
+    for item in items:
+        given = item if type(item) is Row else None
+        if given is not None:
+            item = given.item
+        row = Row.of(item, {column: Cell(accessor.get(item)) for column, accessor in accessors})
+        if given is not None:
+            row.style = copy.copy(given.style)
+        rows.append(row)
+    if options.inspect.annotations:
+        _apply_class_row_options(rows, options)
+    return rows
 
 
 def _bind_columns(columns: Sequence[str | Column], items: list[Any], inspectors: list[ItemInspector]) -> list[Column]:
