@@ -282,7 +282,19 @@ class LabelAccessor:
             return item[self.name] if self.name in item.index else MISSING
         if hasattr(item, "__getitem__") and not is_record(item):
             return IndexAccessor(self.index).get(item)  # a sequence: its methods and attributes are not fields
-        return AttrAccessor(self.name).get(item)
+        value = AttrAccessor(self.name).get(item)
+        if value is MISSING and is_marked_method(item, self.name):
+            return getattr(item, self.name)()  # a method its class marked with @tf.column
+        return value
+
+
+COLUMN_MARK: Final = "__tableformatter_column__"
+
+
+def is_marked_method(item: Any, name: str) -> bool:
+    """Is this the name of a method the item's class marked as a column with @tf.column?"""
+    member = getattr(type(item), name, None)
+    return callable(member) and hasattr(member, COLUMN_MARK)
 
 
 @dataclass(frozen=True)
@@ -315,6 +327,8 @@ class Style:
     """Maximum display width of a column's content. 0 means unlimited."""
     min_width: int | None = None
     padding: int | None = None
+    """Spaces on each side of a column's content. It belongs to the whole column: set it on a table or a column
+    (on a row or a cell it has no effect)."""
     wrap_mode: WrapMode | None = None
     wrap_prefix: str | None = None
     header_halign: ColumnAlignment | None = None
@@ -418,7 +432,25 @@ class Column:
         return duplicate
 
     def __repr__(self) -> str:
-        return f"Column({self.header!r}, accessor={self.accessor!r})"
+        parts = [repr(self.header)]
+        if self.accessor is not None:
+            parts.append(f"accessor={self.accessor!r}")
+        elif self.obj_formatter is not None:
+            parts.append(f"obj_formatter={_name_of(self.obj_formatter)}")
+        elif self.attrib is not None:
+            parts.append(f"attrib={self.attrib!r}")
+        if self.formatter is not None:
+            parts.append(f"formatter={_name_of(self.formatter)}")
+        if self.nesting is not None:
+            parts.append(f"nesting={self.nesting.value!r}")
+        for name, value in vars(self.style).items():
+            if value is not None:
+                parts.append(f"{name}={value.name if isinstance(value, enum.Enum) else repr(value)}")
+        return f"Column({', '.join(parts)})"
+
+
+def _name_of(function: Any) -> str:
+    return getattr(function, "__qualname__", None) or type(function).__qualname__
 
 
 class Cell:
@@ -427,14 +459,16 @@ class Cell:
     The style is created only when first used: most cells never have one, and a table can have millions of cells.
     """
 
-    __slots__ = ("_style", "formatter", "value")
+    __slots__ = ("_style", "formatter", "nesting", "value")
 
     def __init__(self, value: Any = MISSING, style: Style | None = None,
-                 formatter: Callable[[Any], str] | None = None) -> None:
+                 formatter: Callable[[Any], str] | None = None, nesting: Nesting | None = None) -> None:
         self.value = value
         self._style = style
         self.formatter = formatter
         """Formats this cell instead of the column's formatter (set on the cells of a transposed table)."""
+        self.nesting = nesting
+        """Nesting mode for this cell instead of the column's (set on the cells of a transposed table)."""
 
     @property
     def style(self) -> Style:
@@ -572,7 +606,8 @@ class Table:
             for row, column in zip(self.rows, data_columns, strict=True):
                 original = row.cell(source)
                 style = copy.copy(original._style) if original.has_style() else None
-                cells[column] = Cell(original.value, style, original.formatter or source.formatter)
+                cells[column] = Cell(original.value, style, original.formatter or source.formatter,
+                                     original.nesting or source.nesting)
             new_rows.append(Row.of(source, cells, copy.copy(source.style)))
 
         return Table(columns=new_columns, rows=new_rows, style=copy.copy(self.style),
@@ -581,14 +616,23 @@ class Table:
                      default_formatters=self.default_formatters, nesting_path=self.nesting_path,
                      nesting_depth=self.nesting_depth, options=self.options)
 
-    def flatten(self, column: Column) -> list[Column]:
+    def flatten(self, column: Column | str | int) -> list[Column]:
         """Replace a column by one column per field of its values, named parent.child. One level per call.
 
-        Returns the new columns. A column of scalars or sequences, or one a formatter applies to, is left as it
-        is and returned alone.
+        The column is given as the Column itself, its header, or its position. Returns the new columns. Where
+        some of the column's values are plain (a number among dicts, say), the first of them is a column with
+        the original header that shows those. A column of scalars or sequences, or one a formatter applies to,
+        is left as it is and returned alone.
         """
         from .ingest import IngestOptions, child_columns  # ingest imports this module
 
+        if isinstance(column, int):
+            column = self.columns[column]
+        elif isinstance(column, str):
+            found = next((candidate for candidate in self.columns if candidate.header == column), None)
+            if found is None:
+                raise ValueError(f"no column with the header {column!r}")
+            column = found
         options = self.options if isinstance(self.options, IngestOptions) else IngestOptions()
         items = [row.item for row in self.rows]
         children = child_columns(column, items if options.sample is None else items[:options.sample],

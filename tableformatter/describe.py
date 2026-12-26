@@ -19,10 +19,12 @@ import typing
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .model import AttrAccessor, Column, ColumnAlignment, NameAccessor, Nesting, WrapMode
+from .model import COLUMN_MARK, AttrAccessor, Column, ColumnAlignment, NameAccessor, Nesting, WrapMode
 
 METADATA_KEY = "tableformatter"
-_MARK = "__tableformatter_column__"
+_MARK = COLUMN_MARK
+_PROTOCOL_KEYS = ("columns", "include", "exclude", "order", "row")
+_ROW_KEYS = ("text_color",)
 
 
 class Col:
@@ -101,7 +103,7 @@ def _mark(target: Any, col: Col) -> Any:
 @dataclasses.dataclass
 class _Field:
     name: str
-    col: Col | None = None        # tableformatter's own options for it
+    col: Any = None               # tableformatter's own options for it: a Col, or a dict of its options
     standard: Col | None = None   # what standard metadata says
     call: bool = False            # a marked method: the value comes from calling it
 
@@ -145,13 +147,20 @@ def _class_info(cls: type, standard: bool, annotations: bool, properties: bool,
         fields += [_Field(name) for name in instance_names if not name.startswith("_") and name not in mentioned]
     protocol = getattr(cls, "__tableformatter__", None) if annotations else None
     protocol = protocol if isinstance(protocol, Mapping) else {}
+    row = protocol.get("row") or {}
+    _check_keys(protocol, _PROTOCOL_KEYS, f"{cls.__qualname__}.__tableformatter__")
+    if isinstance(row, Mapping):
+        _check_keys(row, _ROW_KEYS, f'{cls.__qualname__}.__tableformatter__["row"]')
 
     markers = _annotated_markers(cls) if annotations else {}
     per_name = protocol.get("columns") or {}
     for field in fields:
         col = None
         for source in (per_name.get(field.name), field.col if annotations else None, markers.get(field.name)):
-            found = Col.of(source)  # least specific first: each later source overrides the ones before
+            try:
+                found = Col.of(source)  # least specific first: each later source overrides the ones before
+            except TypeError as error:  # a misspelt option: say whose
+                raise TypeError(f"column options of {cls.__qualname__}.{field.name}: {error}") from None
             if found is not None:
                 col = found.over(col)
         field.col = col
@@ -168,11 +177,16 @@ def _class_info(cls: type, standard: bool, annotations: bool, properties: bool,
         shown_fields = _arrange(fields, None, excluded, protocol.get("order"))
         shown_members = _arrange(members, None, excluded, None)
 
-    row = protocol.get("row") or {}
     return ClassInfo(declared=declared,
                      fields=[_column(field) for field in shown_fields],
                      properties=[_column(member) for member in shown_members],
                      row_color=row.get("text_color") if isinstance(row, Mapping) else None)
+
+
+def _check_keys(given: Mapping, known: tuple[str, ...], where: str) -> None:
+    unknown = [key for key in given if key not in known]
+    if unknown:
+        raise TypeError(f"{where}: unknown key {unknown[0]!r} (the keys are {', '.join(known)})")
 
 
 def _declared_fields(cls: type, standard: bool) -> tuple[bool, list[_Field]]:
@@ -185,14 +199,13 @@ def _declared_fields(cls: type, standard: bool) -> tuple[bool, list[_Field]]:
                    for name, info in cls.model_computed_fields.items()]
         return True, fields
     if dataclasses.is_dataclass(cls):
-        return True, [_Field(f.name, Col.of(f.metadata.get(METADATA_KEY)),
+        return True, [_Field(f.name, f.metadata.get(METADATA_KEY),
                              Col(hidden=True if not f.repr else None, description=getattr(f, "doc", None))
                              if standard else None)
                       for f in dataclasses.fields(cls)]
     attrs_fields = getattr(cls, "__attrs_attrs__", None)
     if attrs_fields is not None:
-        return True, [_Field(a.name, Col.of(a.metadata.get(METADATA_KEY)),
-                             Col(hidden=True if a.repr is False else None) if standard else None)
+        return True, [_Field(a.name, a.metadata.get(METADATA_KEY), _attrs_standard(a) if standard else None)
                       for a in attrs_fields]
     if isinstance(getattr(cls, "_fields", None), tuple) and issubclass(cls, tuple):
         return True, [_Field(name) for name in cls._fields]
@@ -240,9 +253,16 @@ def _annotated_markers(cls: type) -> dict[str, Col]:
     return markers
 
 
-def _from_extra(info: Any) -> Col | None:
+def _from_extra(info: Any) -> Any:
     extra = getattr(info, "json_schema_extra", None)
-    return Col.of(extra.get(METADATA_KEY)) if isinstance(extra, Mapping) else None
+    return extra.get(METADATA_KEY) if isinstance(extra, Mapping) else None
+
+
+def _attrs_standard(attribute: Any) -> Col:
+    """A private attrs field (_x) is headed by the name its class takes it under (x)."""
+    alias = getattr(attribute, "alias", None)
+    public = alias if isinstance(alias, str) and alias != attribute.name else None
+    return Col(public, hidden=True if attribute.repr is False else None)
 
 
 def _pydantic_standard(info: Any) -> Col:

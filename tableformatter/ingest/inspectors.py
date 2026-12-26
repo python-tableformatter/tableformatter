@@ -103,15 +103,26 @@ class RecordInspector(_Configurable):
 
     def columns(self, item: Any) -> list[Column]:
         info = self._info(type(item))
-        return [*info.fields, *info.properties]
+        extra = getattr(item, "__pydantic_extra__", None)  # values a pydantic model took beyond its fields
+        if not extra or not isinstance(extra, Mapping):
+            return [*info.fields, *info.properties]
+        key = (type(item), tuple(extra))
+        found = self._cache.get(key)
+        if found is None:
+            names = [name for name in extra if isinstance(name, str)]
+            found = self._remember(key, [*info.fields, *map(_key_column, names), *info.properties])
+        return found
 
 
 class NumpyRowInspector:
-    """Rows of a 2-D numpy array: one column per position, with no header."""
+    """Rows of a numpy array of two or more dimensions: one column per position, with no header.
+
+    Past two dimensions, each cell holds what is left: an array, shown as text.
+    """
 
     def matches(self, item: Any) -> bool:
         numpy = sys.modules.get("numpy")
-        return numpy is not None and isinstance(item, numpy.ndarray) and item.ndim == 1
+        return numpy is not None and isinstance(item, numpy.ndarray) and item.ndim >= 1
 
     def columns(self, item: Any) -> list[Column]:
         return _positions(len(item))

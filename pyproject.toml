@@ -57,14 +57,21 @@ source = "vcs"
 packages = ["tableformatter"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/tackdown", "/.superpowers", "/.github", "/tf.png"]
+exclude = ["/tackdown", "/.superpowers", "/.github", "/tf.png", "/docs/superpowers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.coverage.run]
+source = ["tableformatter"]
+
+[tool.coverage.report]
+precision = 1
+exclude_also = ["if __name__ == .__main__.:"]
+
 [tool.ruff]
 line-length = 127
-# 0.1.x code and its tests stay as they are until slice 5 replaces them.
+# The frozen 0.1.x module, its original tests and the examples keep their own style.
 extend-exclude = [
     "tests/legacy_0_1_x.py",
     "examples",

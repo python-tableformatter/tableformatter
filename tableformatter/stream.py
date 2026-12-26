@@ -29,6 +29,8 @@ def stream(rows: Any,
            style: Style | None = None,
            formatters: dict[type, Callable[[Any], str]] | None = None,
            nesting_depth: int = 0,
+           row_header: bool = False,
+           show_header: bool | None = None,
            properties: bool = True,
            standard_signals: bool = True,
            annotations: bool = True,
@@ -53,10 +55,12 @@ def stream(rows: Any,
     :param style: table-wide display options (padding, default alignment, maximum column width...)
     :param formatters: type formatters for this table
     :param nesting_depth: draw nested values as tables inside cells, down to this depth
+    :param row_header: draw the first column as a header column
+    :param show_header: False hides the header; None shows it when any column has one
     The remaining parameters are those of ingest().
     """
-    if sample < 1:
-        raise ValueError("sample must be at least 1")
+    if not isinstance(sample, int) or isinstance(sample, bool) or sample < 1:
+        raise ValueError(f"sample must be a whole number of at least 1, not {sample!r}")
     options = IngestOptions(inspect=InspectOptions(properties, standard_signals, annotations),
                             handlers=tuple(handlers), inspectors=tuple(inspectors))
     renderer = BuiltinRenderer(grid=grid_style, palette=palette, width=width)
@@ -68,6 +72,9 @@ def stream(rows: Any,
         if formatters:
             table.formatters = formatters
         table.nesting_depth = nesting_depth
+        table.row_header = table.row_header or row_header
+        if show_header is not None:
+            table.show_header = show_header
         return table
 
     handler = next(h for h in [*options.handlers, *registry.HANDLERS] if h.matches(rows))

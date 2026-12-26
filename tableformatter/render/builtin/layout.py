@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ...formatting import Resolver
-from ...model import Style, Table, WrapMode, row_cell_styles
+from ...model import Cell, Column, Row, Style, Table, WrapMode, row_cell_styles
 from .text import ELLIPSIS, TableTextWrapper, ansi_wcswidth, display_width, text_wrap
 
 
@@ -27,6 +27,17 @@ class Layout:
     """Resolved style of each column (defaults, table, column)."""
     cell_styles: list[list[Style]]
     """[row][column] -> resolved style of each cell."""
+    resolve: Callable[[Column, Cell], str | Table] | None = None
+    """What worked out each cell's text; later batches of a stream use it again."""
+
+
+@dataclass
+class Batch:
+    """Rows streamed after a table's first layout, with what that layout already worked out."""
+
+    rows: list[Row]
+    column_styles: list[Style]
+    resolve: Callable[[Column, Cell], str | Table]
 
 
 def fit_widths(widths: list[int], minimums: list[int], available: int) -> list[int]:
@@ -62,23 +73,29 @@ def fit_widths(widths: list[int], minimums: list[int], available: int) -> list[i
 
 
 def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], str] = str, *,
-                   limit: int | None = None, frame: int = 0, fixed_widths: list[int] | None = None) -> Layout:
+                   limit: int | None = None, frame: int = 0, fixed_widths: list[int] | None = None,
+                   batch: Batch | None = None) -> Layout:
     """Texts, widths and wrapping for a table.
 
     :param nested: draws a table that sits inside a cell
     :param limit: the most characters a whole line of the table may take, or None for no limit
     :param frame: how many of those characters the grid's borders and dividers take
     :param fixed_widths: use these column widths instead of measuring (for rows streamed after the first ones)
+    :param batch: lay out these rows instead of the table's own, reusing what an earlier layout worked out
     """
     column_count = len(table.columns)
-    column_styles = [table.resolve_style(i) for i in range(column_count)]
+    if batch is not None:
+        rows, column_styles, resolve = batch.rows, batch.column_styles, batch.resolve
+    else:
+        rows = table.rows
+        column_styles = [table.resolve_style(i) for i in range(column_count)]
+        resolve = Resolver(table).resolve
     max_widths = [style.max_width or 0 for style in column_styles]
 
-    resolve = Resolver(table).resolve
     raw_cells = []
     whole: set[tuple[int, int]] = set()  # cells holding a drawn table: never wrapped or truncated
     whole_widths = [0] * column_count
-    for row_index, row in enumerate(table.rows):
+    for row_index, row in enumerate(rows):
         row_lines = []
         for i, column in enumerate(table.columns):
             shown = resolve(column, row.cell(column))
@@ -95,7 +112,7 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
 
     # Resolve every cell's style first: a row or a cell may carry its own width limits.
     row_merges: dict[tuple, list[Style]] = {}
-    cell_styles = [row_cell_styles(column_styles, row, table.columns, row_merges) for row in table.rows]
+    cell_styles = [row_cell_styles(column_styles, row, table.columns, row_merges) for row in rows]
     # When no cell differs from its column, the column's limits are the only ones (the common, fast case).
     uniform = all(style is column_styles[i] for styles in cell_styles for i, style in enumerate(styles))
 
@@ -104,7 +121,7 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
     if show_header:
         widths = [max(map(display_width, lines)) for lines in header_lines]
     # With a sample, only the first rows are measured; the widths found are then frozen for the rest.
-    sample = table.sample if table.sample is not None and table.sample < len(raw_cells) else None
+    sample = table.sample if batch is None and table.sample is not None and table.sample < len(raw_cells) else None
     measured = raw_cells if sample is None else raw_cells[:sample]
     if uniform:
         for row_lines in measured:
@@ -181,7 +198,7 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
 
     return Layout(widths=widths, paddings=[style.padding or 0 for style in column_styles], header=header,
                   header_height=header_height, cells=cells, row_heights=row_heights,
-                  column_styles=column_styles, cell_styles=cell_styles)
+                  column_styles=column_styles, cell_styles=cell_styles, resolve=resolve)
 
 
 def _fit_line(line: str, line_max: int, wrap_mode: WrapMode | None, wrap_prefix: str) -> list[str]:

@@ -49,12 +49,14 @@ def test_transposed_header_cells_do_not_take_the_column_width_wrap_or_colour():
 
 
 def test_enum_values_keep_their_0_1_x_text_when_columns_are_given():
+    # compat.generate_table directly: the second call gives no columns, so there is nothing to compare with 0.1.x.
     assert "Color.RED" in compat.generate_table([(Color.RED, 1)], ["c", "n"], grid_style=GRID)
     assert "Color.RED" not in compat.generate_table([(Color.RED, 1)], grid_style=GRID)  # guessed: the name
     assert "║ RED" in draw(tf.ingest([(Color.RED, 1)], ["c", "n"]))                      # the 2.0 API: the name
 
 
 def test_generate_table_names_stay_positional_on_iterable_object_rows():
+    # compat.generate_table directly, without the 0.1.x comparison: 0.1.x could not index a Series by position.
     pd = pytest.importorskip("pandas")
     frame = pd.DataFrame({"name": ["a.txt", "b.txt"], "size": [10, 20]})
     out = compat.generate_table([row for _, row in frame.iterrows()], ["name", "size"], grid_style=GRID)

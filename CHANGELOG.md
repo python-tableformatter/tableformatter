@@ -11,8 +11,11 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
     * Self-describing classes: `Annotated[..., tf.Col(...)]`, a `"tableformatter"` key in field metadata,
       `@tf.column`, and a `__tableformatter__` class attribute; standard signals from dataclasses, attrs and
       pydantic (`repr=False`, `title`, `description`, `exclude`, computed fields) are read too
-    * Type formatters: `tf.register_formatter(type, function)` and `Table.formatters`
+    * Type formatters: `tf.register_formatter(type, function)` and `Table.formatters`. A formatter for a class
+      serves its subclasses, except that `int` does not serve `bool`, and `int` and `str` do not serve enums
     * Nested values: `nesting="flatten"` or `"nested"` on a column, `Table.nesting_depth`, `Table.flatten()`
+    * Accessors are public (`tf.NameAccessor`, `tf.KeyAccessor`, `tf.CallableAccessor`...) for columns that
+      read their value in a way of your own
     * `Table.transpose()`; transposed tables keep row colours and formatters
     * Fit a table to a width: `Table.max_table_width`, `BuiltinRenderer(width=N)` or `width="terminal"`
     * `sample=N` measures only the first N rows of a large table
@@ -36,6 +39,8 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
       header column
     * A dict of dicts or objects is drawn one row per key, the key as a header column
     * A list of objects that are not iterable is read by attributes and properties (0.1.x raised an error)
+    * A list of plain values under one column name fills that column (0.1.x raised an error)
+    * A numpy array of three or more dimensions has a row per first index and an array in each cell
     * A pandas DataFrame keeps each column's own type (0.1.x showed the integers of a mixed frame as `1.0`)
     * An Enum value shows its name (`RED`, not `Color.RED`) in guessed tables and in `tf.ingest()`. Calls to
       `generate_table()` that give columns still show `Color.RED`
@@ -62,6 +67,8 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
     * In a transposed table the heading cells keep their own look: a column's width limit, truncation and
       colour apply to its data only
     * Assigning to `tf.DEFAULT_GRID` has no effect; use `tf.set_default_grid()`
+    * `attrib=` prefers an attribute to a dict key of the same name in `generate_table()` and `TableFormatter`,
+      as in 0.1.x; `tf.ingest()` prefers the key
     * Python 3.10 or later is required
 * Internal
     * The single 0.1.x module is replaced by a package: `model`, `ingest`, `describe`, `formatting`, `render`,

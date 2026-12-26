@@ -1,11 +1,9 @@
 # tableformatter v2 design addendum: streaming and fitting a table to a width
 
 Date: 2026-12-25
-Status: **built on request, not yet reviewed by the owner.** The main design
-(`2026-12-08-v2-design.md`) lists streaming as a non-goal for the first release. On 2026-12-25 the owner asked
-for a streaming mode to be included in the examples, so it is added here as a separate, additive piece. Nothing
-in the main design changes; if the owner decides against it, `tableformatter/stream.py` and its tests can be
-removed without touching anything else.
+Status: **approved by the owner on 2026-12-26**, after it was built. The main design
+(`2026-12-08-v2-design.md`) listed streaming as a non-goal for the first release. On 2026-12-25 the owner asked
+for a streaming mode to be included in the examples, so it was added here as a separate, additive piece.
 
 Everything below is a **(call)** by the design author.
 

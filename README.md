@@ -79,7 +79,7 @@ With no `columns` argument:
 | a dict of equal-length lists | a table by columns; keys are headers |
 | a dict with plain values | one row per key: key, value |
 | a dict of dicts or objects | one row per key; the key is a header column |
-| a pandas DataFrame, a numpy array or record array | as it looks |
+| a pandas DataFrame, a numpy array or record array | as it looks (past two dimensions, each cell holds an array) |
 | one object, one value | a table with one row |
 | rows of different kinds | one table; columns of the same name are shared |
 
@@ -130,8 +130,9 @@ table.formatters[decimal.Decimal] = lambda d: f"{d:,.2f}"                       
 ```
 For each cell the first of these that exists is used: the cell's formatter, the column's formatter, the table's
 formatter for the value's type, the global formatter for the type, the nesting mode, `str()`. A formatter for a
-class serves its subclasses; the most specific class wins. `tf.FormatBytes()` and `tf.FormatCommas()` are
-included.
+class serves its subclasses; the most specific class wins. Two exceptions avoid surprises: an `int` formatter
+does not format `True` and `False`, and an `int` or `str` formatter does not format enum members; register one
+for `bool`, `enum.Enum` or the enum class instead. `tf.FormatBytes()` and `tf.FormatCommas()` are included.
 
 ## Self-describing classes
 ```Python
@@ -163,12 +164,17 @@ print(tf.generate_table(files, grid_style=tf.FancyGrid()))
   `width`, `min_width`, `wrap_mode`, `nesting`, `hidden`, `order`, `description`.
 - Field metadata under the key `"tableformatter"` (dataclasses and attrs `metadata`, pydantic
   `json_schema_extra`): the same options as a plain dict, so the module need not import tableformatter.
-- `@tf.column("Header", ...)` on a property or a method without arguments.
+- `@tf.column("Header", ...)` on a property or a method without arguments. A marked method is the only kind
+  guessing calls; it can also be asked for by name (`columns=["name", "area"]`).
 - A class attribute `__tableformatter__ = {"include": [...], "exclude": [...], "order": [...],
   "columns": {name: options}, "row": {"text_color": colour_or_function}}`. Annotate it `ClassVar[dict]` in a
   dataclass.
-- Standard signals are read as well: `repr=False`, pydantic `title`, `description`, `exclude` and computed
-  fields, `__match_args__`, class annotations.
+- Standard signals are read as well: `repr=False`, pydantic `title`, `description`, `exclude`, computed
+  fields and extra values (`extra="allow"`), the public name of a private attrs field (`_x` is headed `x`),
+  `__match_args__`, class annotations.
+
+A misspelt key or option raises `TypeError` naming the class and field. After changing a class's annotations
+at run time, call `tf.clear_cache()`.
 
 Columns given at the call win over all of these. `tf.ingest(..., annotations=False, standard_signals=False,
 properties=False)` turns each source off.
@@ -178,7 +184,8 @@ properties=False)` turns each source off.
 tf.Column("address", nesting="flatten")    # address.city, address.zip become columns
 tf.Column("address", nesting="nested")     # a table inside the cell
 table.nesting_depth = 1                    # nest every container value, to this depth
-table.flatten(column)                      # flatten after the fact; returns the new columns
+table.flatten("address")                   # flatten after the fact (a header, a position or the Column);
+                                           # returns the new columns
 ```
 ```
 ╔══════╤══════════════╤═══════════════════╗
@@ -194,7 +201,9 @@ table.flatten(column)                      # flatten after the fact; returns the
 ║      │              │ W-1 │ 12  │ 9.5   ║
 ╚══════╧══════════════╧═══════════════════╝
 ```
-The default is `str()` of the value. Depth is a bound, so data that contains itself is safe.
+The default is `str()` of the value. Depth is a bound, so data that contains itself is safe. When a flattened
+column holds a plain value in some rows (a number where others have a dict), those values stay in a column with
+the original header, beside the new ones.
 
 ## The table model
 ```Python
@@ -209,8 +218,15 @@ table.show_header = False                  # None (automatic), True or False
 table.row_header = True                    # draw the first column as headers
 print(table.transpose().render())          # a new Table with rows and columns swapped
 ```
-Style precedence, most specific first: cell, row, column, table, built-in defaults. `tf.generate_table(...,
-transpose=True)` is the one-call form of transposing.
+Style precedence, most specific first: cell, row, column, table, built-in defaults. Padding belongs to a whole
+column, so it is read from the column and the table only. `tf.generate_table(..., transpose=True)` is the
+one-call form of transposing. The style of a `row_header` column does not travel into the transposed table:
+its cells become headers there.
+
+A column reads its value through an accessor. `tf.Column("Total", accessor=tf.CallableAccessor(function))`
+sets one directly; `tf.NameAccessor`, `tf.KeyAccessor`, `tf.IndexAccessor`, `tf.AttrAccessor`,
+`tf.ItemAccessor` and `tf.ChainAccessor` are the others, and any object with a `get(item)` method that is
+hashable will do.
 
 ## Widths, sampling and streaming
 ```Python
@@ -228,7 +244,8 @@ nested in a cell is never narrowed, so its column keeps the nested table's width
 
 `tf.stream()` reads the first `sample` rows to settle the columns and widths, draws them, then draws each later
 row at once. A later value that is wider wraps or is truncated; a key first seen after the sample is not a
-column. The chunks joined together are exactly the sampled render.
+column. The chunks joined together are exactly the sampled render. `tf.stream()` takes `columns`, `grid_style`,
+`palette`, `width`, `style`, `formatters`, `nesting_depth`, `row_header` and `show_header`.
 
 ## Grids and colours
 `tf.AlternatingRowGrid()` (the default: shaded alternate rows), `tf.FancyGrid()`, `tf.SparseGrid()`,
@@ -246,8 +263,10 @@ print(table.render(tf.RichRenderer(box=rich.box.ROUNDED)))    # a string
 console.print(tf.to_rich(table, title="People"))              # a rich.table.Table for your own Console
 ```
 Headers, alignment, widths, truncation, formatters, row colours and nested tables carry over. Rich has no
-equivalent of the built-in grid classes (use its `box`), the wrap indent prefix, front or middle truncation, or
-`sample`. `import tableformatter` never imports Rich.
+equivalent of the built-in grid classes (use its `box`), the wrap indent prefix, front or middle truncation,
+`sample`, or padding per column (the largest is used for all). `RichRenderer(width=N)` limits the width, as
+does the table's `max_table_width`; with neither, the table is as wide as its content. A table from `to_rich()`
+is as wide as your Console allows. `import tableformatter` never imports Rich.
 
 ## Upgrading from 0.1.x
 The 0.1.x API is unchanged: `generate_table()`, `Column`, `(name, options)` tuples with `COL_OPT_*` keys, `Row`,
@@ -265,7 +284,9 @@ With **no columns given**, these inputs are now read differently, on purpose:
 | dict of unequal-length lists | keys as columns, short ones padded | one row per key |
 
 And a plain column name now selects the dict key or attribute of that name when any row has it (0.1.x treated
-names as labels for positions). The full list of differences is in [CHANGELOG.md](CHANGELOG.md).
+names as labels for positions). One 0.1.x rule is kept only in `generate_table()` and `TableFormatter`: there,
+`attrib=` prefers an attribute of the row to a dict key of the same name, while `tf.ingest()` prefers the key.
+The full list of differences is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 MIT. See [LICENSE](LICENSE).

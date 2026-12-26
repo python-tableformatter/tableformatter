@@ -9,8 +9,10 @@ from typing import Any
 
 from .. import describe
 from ..model import (
+    MISSING,
     CallableAccessor,
     Cell,
+    ChainAccessor,
     Column,
     IndexAccessor,
     KeyAccessor,
@@ -20,6 +22,7 @@ from ..model import (
     Row,
     Style,
     Table,
+    is_marked_method,
     is_scalar,
 )
 from . import registry
@@ -220,7 +223,12 @@ def names_match(names: Sequence[str], items: Sequence[Any]) -> bool:
 
 
 def _has_field(item: Any, name: str) -> bool:
-    """Does the row have this attribute as data (not as a method of its type, such as a list's count)?"""
+    """Does the row have this attribute as data (not as a method of its type, such as a list's count)?
+
+    A method its class marked with @tf.column counts as data.
+    """
+    if is_marked_method(item, name):
+        return True
     try:
         value = getattr(item, name)
     except Exception:
@@ -309,21 +317,37 @@ def child_columns(column: Column, items: list[Any], inspectors: list[ItemInspect
 
     if column.formatter is not None or column.accessor is None:
         return None
-    values = [value for value in (column.accessor.get(item) for item in items) if value is not None and value]
-    values = [value for value in values if not (is_scalar(value) or _is_plain_sequence(value))]
+    present = [value for value in (column.accessor.get(item) for item in items) if value is not None and value]
+    values = [value for value in present if not _is_plain(value)]
     if not values or any(find_formatter(type(value), formatters) is not None for value in values):
         return None
     children = _infer_columns(values, inspectors)
     for child in children:
         child.header = f"{column.header}.{child.header}" if column.header else child.header
-        child.accessor = _chain(column.accessor, child.accessor)
+        child.accessor = ChainAccessor(column.accessor, child.accessor)
+    if len(values) < len(present):
+        # Some rows hold a plain value where others hold fields: those stay, in a column with the old header.
+        plain = column.copy()
+        plain.nesting = None
+        plain.accessor = PlainAccessor(column.accessor)
+        children.insert(0, plain)
     return children
 
 
-def _chain(outer: Any, inner: Any) -> Any:
-    from ..model import ChainAccessor
+def _is_plain(value: Any) -> bool:
+    """A value flattening leaves alone: it has no fields to become columns."""
+    return is_scalar(value) or _is_plain_sequence(value)
 
-    return ChainAccessor(outer, inner)
+
+@dataclasses.dataclass(frozen=True)
+class PlainAccessor:
+    """The inner accessor's value when it has no fields of its own; missing when it was flattened into columns."""
+
+    inner: Any
+
+    def get(self, item: Any) -> Any:
+        value = self.inner.get(item)
+        return value if _is_plain(value) else MISSING
 
 
 def _is_plain_sequence(value: Any) -> bool:

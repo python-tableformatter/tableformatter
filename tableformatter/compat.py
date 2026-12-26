@@ -22,6 +22,7 @@ from .model import (
     Style,
     Table,
     WrapMode,
+    is_scalar,
     is_series,
 )
 from .render.base import Renderer
@@ -93,6 +94,8 @@ class _Position:
     index: int
 
     def get(self, item: Any) -> Any:
+        if _has_no_positions(item) and is_scalar(item):
+            return item if self.index == 0 else MISSING  # a plain value is a row of one (0.1.x raised an error)
         try:
             return _positional(item)[self.index]
         except IndexError:
@@ -116,6 +119,8 @@ class _NameOrPosition:
         if isinstance(item, Mapping):
             return item[self.name] if self.name in item else MISSING
         if _has_no_positions(item):
+            if is_scalar(item):
+                return item if self.index == 0 else MISSING
             return AttrAccessor(self.name).get(item)
         return _Position(self.index).get(item)  # anything 0.1.x could read by position is still read that way
 

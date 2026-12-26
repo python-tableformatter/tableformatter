@@ -269,6 +269,7 @@ def test_generate_table_plain_names_select_attributes_of_objects_that_are_not_it
         def __init__(self, a, b):
             self.a, self.b = a, b
 
+    # compat.generate_table directly, without the 0.1.x comparison: 0.1.x raised an error on these rows.
     out = compat.generate_table([Plain(1, 2), Plain(3, 4)], ["b", "a", "nope"], grid_style=GRID)
     assert out.splitlines()[1] == "║ b │ a │ nope ║" and out.splitlines()[3] == "║ 2 │ 1 │      ║"
 

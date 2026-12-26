@@ -77,10 +77,21 @@ def unregister_formatter(kind: type) -> None:
 def find_formatter(kind: type, table_formatters: Sequence[Mapping[type, Any]] = (),
                    defaults: bool = True) -> Callable[[Any], str] | None:
     """The type formatter for a type: a table's, then a registered one, then a built-in one (unless `defaults`
-    is False); within each, the most specific class first."""
+    is False); within each, the most specific class first.
+
+    A formatter for a class also formats its subclasses, with two exceptions that would surprise: a bool is not
+    formatted as an int, and an enum member is not formatted as the int or str it also is. Give those a formatter
+    of their own (for bool, enum.Enum or the enum class).
+    """
+    if kind is bool:
+        classes: tuple[type, ...] = (bool, object)
+    elif issubclass(kind, enum.Enum):
+        classes = (*(klass for klass in kind.__mro__ if issubclass(klass, enum.Enum)), object)
+    else:
+        classes = kind.__mro__
     for formatters in (*table_formatters, _TYPE_FORMATTERS, _DEFAULT_FORMATTERS if defaults else None):
         if formatters:
-            for klass in kind.__mro__:
+            for klass in classes:
                 found = formatters.get(klass)
                 if found is not None:
                     return found
@@ -109,6 +120,7 @@ class Resolver:
         self.table = table
         self._maps = (table.formatters,) if table.formatters else ()
         self._by_type: dict[type, Any] = {}
+        self._for_str = find_formatter(str, self._maps, table.default_formatters)
 
     def resolve(self, column: Column, cell: Cell) -> str | Table:
         """The cell's text, or a Table when the value is to be drawn nested."""
@@ -120,7 +132,7 @@ class Resolver:
             return formatter(value)
         kind = type(value)
         if kind is str:
-            return value
+            return value if self._for_str is None else self._for_str(value)
         formatter = self._by_type.get(kind, _UNSET)
         if formatter is _UNSET:
             formatter = self._by_type[kind] = find_formatter(kind, self._maps, self.table.default_formatters)
@@ -128,7 +140,7 @@ class Resolver:
             return formatter(value)
         if value is None:
             return ''
-        nesting = column.nesting
+        nesting = cell.nesting or column.nesting
         if (nesting is Nesting.NESTED or (nesting is None and self.table.nesting_depth > 0)) and is_nestable(value):
             path = self.table.nesting_path
             if id(value) not in path and len(path) < MAX_NESTING:  # a value inside itself is text the second time

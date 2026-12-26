@@ -19,6 +19,22 @@ jobs:
       - run: uv sync --python ${{ matrix.python }}
       - run: uv run pytest --cov=tableformatter
 
+  platforms:
+    # The full suite on the other operating systems, at the oldest and newest Python.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python ${{ matrix.python }}
+      - run: uv run pytest
+
   minimal:
     # Runtime dependencies only: proves numpy, pandas and colour libraries are optional.
     runs-on: ubuntu-latest

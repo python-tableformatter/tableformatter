@@ -5,14 +5,13 @@ The drawing is ported from the 0.1.x TableFormatter.generate_table so that outpu
 from __future__ import annotations
 
 import copy
-import dataclasses
 import shutil
 from collections.abc import Iterable, Iterator
 
 from ...colors import Palette, TableColors
 from ...model import ColumnAlignment, Row, Table
 from .grids import Grid, InnerGrid, get_default_grid
-from .layout import Layout, compute_layout
+from .layout import Batch, Layout, compute_layout
 from .text import ansi_wcswidth, pad_to_width
 
 
@@ -77,8 +76,8 @@ class BuiltinRenderer:
 
         drawn = len(table.rows)
         for rows in more_rows:
-            batch = dataclasses.replace(table, rows=rows, sample=None)
-            batch_layout = compute_layout(batch, False, nested=self._nested, fixed_widths=layout.widths)
+            batch = Batch(rows, layout.column_styles, layout.resolve)
+            batch_layout = compute_layout(table, False, nested=self._nested, fixed_widths=layout.widths, batch=batch)
             yield _Drawing(grid, batch_layout, table.row_header, palette, first_row=drawn).rows()
             drawn += len(rows)
         yield drawing.bottom()

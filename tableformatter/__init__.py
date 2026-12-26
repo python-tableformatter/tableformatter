@@ -3,10 +3,28 @@ import importlib.metadata
 
 from .colors import Palette, TableColors
 from .compat import TableFormatter, generate_table
-from .describe import Col, column
+from .describe import Col, clear_cache, column
 from .formatting import FormatBytes, FormatCommas, register_formatter, unregister_formatter
 from .ingest import ingest, register_handler, register_inspector, unregister_handler, unregister_inspector
-from .model import MISSING, Cell, Column, ColumnAlignment, Nesting, Row, Style, Table, WrapMode
+from .model import (
+    MISSING,
+    Accessor,
+    AttrAccessor,
+    CallableAccessor,
+    Cell,
+    ChainAccessor,
+    Column,
+    ColumnAlignment,
+    IndexAccessor,
+    ItemAccessor,
+    KeyAccessor,
+    NameAccessor,
+    Nesting,
+    Row,
+    Style,
+    Table,
+    WrapMode,
+)
 from .render.builtin import BuiltinRenderer, grids
 from .render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, InnerGrid, SparseGrid, set_default_grid
 from .render.builtin.text import ANSI_ESCAPE_RE, ELLIPSIS, TAB_WIDTH
@@ -28,9 +46,13 @@ __all__ = [
     "ELLIPSIS",
     "MISSING",
     "TAB_WIDTH",
+    "Accessor",
     "AlternatingRowGrid",
+    "AttrAccessor",
     "BuiltinRenderer",
+    "CallableAccessor",
     "Cell",
+    "ChainAccessor",
     "Col",
     "Column",
     "ColumnAlignment",
@@ -38,7 +60,11 @@ __all__ = [
     "FormatBytes",
     "FormatCommas",
     "Grid",
+    "IndexAccessor",
     "InnerGrid",
+    "ItemAccessor",
+    "KeyAccessor",
+    "NameAccessor",
     "Nesting",
     "Palette",
     "Row",
@@ -54,6 +80,7 @@ __all__ = [
     "_text_wrap",
     "_translate_tabs",
     "_wcswidth",
+    "clear_cache",
     "column",
     "generate_table",
     "ingest",
