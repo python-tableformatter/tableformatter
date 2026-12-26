@@ -5,9 +5,16 @@ A Table holds raw values plus display options. It produces no strings itself: a 
 from __future__ import annotations
 
 import copy
+import dataclasses
+import datetime
 import enum
-from collections.abc import Callable, Mapping
+import numbers
+import sys
+import types
+import uuid
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, Final, Protocol
 
 if TYPE_CHECKING:
@@ -72,6 +79,36 @@ class _Missing:
 MISSING: Final = _Missing()
 
 
+_SCALAR_TYPES: Final = (str, bytes, bytearray, numbers.Number, enum.Enum, datetime.date, datetime.time,
+                        datetime.timedelta, PurePath, uuid.UUID, type(None), type, types.FunctionType,
+                        types.BuiltinFunctionType, types.ModuleType)
+
+
+def is_record(value: Any) -> bool:
+    """True for an instance of a class with declared fields: dataclass, attrs, pydantic model or namedtuple."""
+    kind = type(value)
+    if isinstance(value, type):
+        return False
+    if dataclasses.is_dataclass(kind) or hasattr(kind, "__attrs_attrs__"):
+        return True
+    if isinstance(value, tuple):
+        return hasattr(kind, "_fields")
+    pydantic = sys.modules.get("pydantic")  # never import pydantic just to check
+    return pydantic is not None and isinstance(value, pydantic.BaseModel)
+
+
+def is_scalar(value: Any) -> bool:
+    """True for a value shown as one cell: text, numbers, dates, None... and anything with no fields to show."""
+    if isinstance(value, _SCALAR_TYPES):
+        return True
+    if isinstance(value, (Mapping, Sequence)) or is_record(value):
+        return False
+    numpy = sys.modules.get("numpy")
+    if numpy is not None and isinstance(value, numpy.ndarray):
+        return False
+    return not hasattr(value, "__dict__") and not hasattr(type(value), "__slots__")
+
+
 class Accessor(Protocol):
     """Gets one column's value out of a row item.
 
@@ -118,6 +155,79 @@ class NameAccessor:
         except AttributeError:
             return MISSING
         return value() if callable(value) else value
+
+
+@dataclass(frozen=True)
+class KeyAccessor:
+    """Value under a mapping key of any hashable type. Missing for rows that are not mappings."""
+
+    key: Any
+
+    def get(self, item: Any) -> Any:
+        if isinstance(item, Mapping) and self.key in item:
+            return item[self.key]
+        return MISSING
+
+
+@dataclass(frozen=True)
+class AttrAccessor:
+    """A guessed column: the value of a mapping key or of an attribute, read without side effects.
+
+    Nothing is ever called, a method of the row item counts as missing, and an exception while reading (a
+    property that raises) is a missing value rather than an error.
+    """
+
+    name: str
+
+    def get(self, item: Any) -> Any:
+        if isinstance(item, Mapping):
+            return item[self.name] if self.name in item else MISSING
+        if isinstance(item, _SCALAR_TYPES):
+            return MISSING
+        try:
+            value = getattr(item, self.name)
+        except Exception:
+            return MISSING
+        if callable(value) and getattr(value, "__self__", None) is item:
+            return MISSING
+        return value
+
+
+@dataclass(frozen=True)
+class ScalarAccessor:
+    """The row item itself, when it is a scalar (see is_scalar). Missing for rows that have fields."""
+
+    def get(self, item: Any) -> Any:
+        return item if is_scalar(item) else MISSING
+
+
+@dataclass(frozen=True)
+class LabelAccessor:
+    """A column given only by name: a key or attribute of mapping and object rows, a position of sequence rows."""
+
+    name: str
+    index: int
+
+    def get(self, item: Any) -> Any:
+        if isinstance(item, Mapping):
+            return item[self.name] if self.name in item else MISSING
+        if isinstance(item, _SCALAR_TYPES):
+            return item if self.index == 0 and not isinstance(item, (str, bytes, bytearray)) else MISSING
+        if hasattr(item, "__getitem__") and not hasattr(item, self.name):
+            return IndexAccessor(self.index).get(item)
+        return AttrAccessor(self.name).get(item)
+
+
+@dataclass(frozen=True)
+class ChainAccessor:
+    """The inner accessor applied to the outer accessor's value: a field of a nested value."""
+
+    outer: Accessor
+    inner: Accessor
+
+    def get(self, item: Any) -> Any:
+        value = self.outer.get(item)
+        return MISSING if value is MISSING or value is None else self.inner.get(value)
 
 
 @dataclass(frozen=True)
@@ -176,6 +286,16 @@ DEFAULT_STYLE: Final = Style(
 )
 
 
+class Nesting(enum.Enum):
+    """How a cell whose value is itself a container or an object is shown."""
+    STR = "str"
+    """str() of the value."""
+    FLATTEN = "flatten"
+    """The value's own fields become columns of this table, named parent.child."""
+    NESTED = "nested"
+    """The value is drawn as a table inside the cell."""
+
+
 class Column:
     """A column: its header, how to get its value from a row item, and how to show it.
 
@@ -200,7 +320,13 @@ class Column:
                  *,
                  accessor: Accessor | None = None,
                  style: Style | None = None,
-                 min_width: int | None = None) -> None:
+                 min_width: int | None = None,
+                 nesting: Nesting | str | None = None,
+                 description: str | None = None) -> None:
+        self.nesting = Nesting(nesting) if nesting is not None else None
+        """How a value that is itself a container or an object is shown. None follows the table."""
+        self.description = description
+        """What the column means. Kept for tools and other renderers; not drawn in a grid."""
         self.header = header
         """None means the column has no meaningful header (for example a tuple position)."""
         self.accessor = accessor
@@ -310,6 +436,14 @@ class Table:
     """None means: show it when any column has a header."""
     row_header: bool = False
     """The first column is drawn as a header column."""
+    sample: int | None = None
+    """Measure column widths on the first N rows only; later, wider cells wrap to the width found. None: all rows."""
+    formatters: dict[type, Callable[[Any], str]] = field(default_factory=dict)
+    """Type formatters for this table: they apply to values of a type (or a subclass) in any column."""
+    nesting_depth: int = 0
+    """Draw nested mappings, objects and sequences of those as tables inside cells, down to this many levels."""
+    options: Any = None
+    """The ingest options the table was built with (used when a nested value is ingested later)."""
 
     def header_visible(self) -> bool:
         if self.show_header is not None:
@@ -367,7 +501,26 @@ class Table:
             new_rows.append(Row.of(source, cells, copy.copy(source.style)))
 
         return Table(columns=new_columns, rows=new_rows, style=copy.copy(self.style),
-                     show_header=heading_source is not None, row_header=header_visible)
+                     show_header=heading_source is not None, row_header=header_visible,
+                     formatters=self.formatters, nesting_depth=self.nesting_depth, options=self.options)
+
+    def flatten(self, column: Column) -> list[Column]:
+        """Replace a column by one column per field of its values, named parent.child. One level per call.
+
+        Returns the new columns. A column of scalars or sequences, or one a formatter applies to, is left as it
+        is and returned alone.
+        """
+        from .ingest import IngestOptions, child_columns  # ingest imports this module
+
+        options = self.options if isinstance(self.options, IngestOptions) else IngestOptions()
+        items = [row.item for row in self.rows]
+        children = child_columns(column, items if options.sample is None else items[:options.sample],
+                                 options.all_inspectors(), (self.formatters,))
+        if not children:
+            return [column]
+        position = self.columns.index(column)
+        self.columns[position:position + 1] = children
+        return children
 
     def render(self, renderer: Renderer | None = None) -> str:
         if renderer is None:

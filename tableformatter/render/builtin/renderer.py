@@ -8,7 +8,7 @@ import copy
 
 from ...colors import Palette, TableColors
 from ...model import ColumnAlignment, Table
-from .grids import Grid, get_default_grid
+from .grids import Grid, InnerGrid, get_default_grid
 from .layout import Layout, compute_layout
 from .text import pad_to_width
 
@@ -45,8 +45,12 @@ class BuiltinRenderer:
         grid = copy.copy(self.grid if self.grid is not None else get_default_grid())
         grid.palette = palette  # on a copy, so the caller's grid is never changed
         show_header = table.header_visible() and grid.show_header
-        layout = compute_layout(table, show_header)
+        layout = compute_layout(table, show_header, nested=self._nested)
         return _Drawing(table, grid, layout, table.row_header, palette).draw()
+
+    def _nested(self, table: Table) -> str:
+        """A table that sits inside a cell: drawn with inner lines only."""
+        return BuiltinRenderer(grid=InnerGrid(), palette=self.palette).render(table).rstrip('\n')
 
 
 class _Drawing:

@@ -18,9 +18,9 @@ def test_empty_dict_is_an_empty_table():
     assert t.columns == [] and t.rows == [] and t.render() == ""
 
 
-def test_unequal_dict_of_columns_is_not_guessed():
-    with pytest.raises(TypeError, match="cannot ingest dict"):
-        tf.ingest({"a": [1, 2], "b": [3]})
+def test_unequal_dict_of_columns_is_a_row_per_key():
+    t = tf.ingest({"a": [1, 2], "b": [3]})
+    assert [r.cell(t.columns[0]).value for r in t.rows] == ["a", "b"]
 
 
 def test_dataframe_labels_are_strings_and_index_is_dropped():

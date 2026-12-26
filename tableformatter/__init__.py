@@ -3,11 +3,12 @@ import importlib.metadata
 
 from .colors import Palette, TableColors
 from .compat import TableFormatter, generate_table
-from .formatting import FormatBytes, FormatCommas
-from .ingest import ingest
-from .model import Cell, Column, ColumnAlignment, Row, Style, Table, WrapMode
+from .describe import Col, column
+from .formatting import FormatBytes, FormatCommas, register_formatter, unregister_formatter
+from .ingest import ingest, register_handler, register_inspector, unregister_handler, unregister_inspector
+from .model import MISSING, Cell, Column, ColumnAlignment, Nesting, Row, Style, Table, WrapMode
 from .render.builtin import BuiltinRenderer, grids
-from .render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, SparseGrid, set_default_grid
+from .render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, InnerGrid, SparseGrid, set_default_grid
 from .render.builtin.text import ANSI_ESCAPE_RE, ELLIPSIS, TAB_WIDTH
 
 # 0.1.x private names that existing code and tests import.
@@ -24,16 +25,20 @@ __all__ = [
     "ANSI_ESCAPE_RE",
     "DEFAULT_GRID",
     "ELLIPSIS",
+    "MISSING",
     "TAB_WIDTH",
     "AlternatingRowGrid",
     "BuiltinRenderer",
     "Cell",
+    "Col",
     "Column",
     "ColumnAlignment",
     "FancyGrid",
     "FormatBytes",
     "FormatCommas",
     "Grid",
+    "InnerGrid",
+    "Nesting",
     "Palette",
     "Row",
     "SparseGrid",
@@ -48,9 +53,16 @@ __all__ = [
     "_text_wrap",
     "_translate_tabs",
     "_wcswidth",
+    "column",
     "generate_table",
     "ingest",
+    "register_formatter",
+    "register_handler",
+    "register_inspector",
     "set_default_grid",
+    "unregister_formatter",
+    "unregister_handler",
+    "unregister_inspector",
 ]
 
 

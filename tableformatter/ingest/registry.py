@@ -1,12 +1,30 @@
 """Global, ordered registries of container handlers and item inspectors. Earlier entries win."""
 from __future__ import annotations
 
-from .handlers import ContainerHandler, DataFrameHandler, DictOfColumnsHandler, IterableHandler, StructuredArrayHandler
-from .inspectors import ItemInspector, NumpyRowInspector, SequenceInspector
+from .handlers import (
+    ContainerHandler,
+    DataFrameHandler,
+    IterableHandler,
+    MappingHandler,
+    ObjectHandler,
+    RecordHandler,
+    StructuredArrayHandler,
+)
+from .inspectors import (
+    ItemInspector,
+    MappingInspector,
+    NumpyRowInspector,
+    ObjectInspector,
+    RecordInspector,
+    ScalarInspector,
+    SequenceInspector,
+)
 
-# DataFrames and numpy arrays are iterable too, so their handlers must come before IterableHandler.
-HANDLERS: list[ContainerHandler] = [DictOfColumnsHandler(), DataFrameHandler(), StructuredArrayHandler(), IterableHandler()]
-INSPECTORS: list[ItemInspector] = [NumpyRowInspector(), SequenceInspector()]
+# Specific before general: DataFrames, arrays, pydantic models and namedtuples are all iterable too.
+HANDLERS: list[ContainerHandler] = [DataFrameHandler(), StructuredArrayHandler(), MappingHandler(), RecordHandler(),
+                                    IterableHandler(), ObjectHandler()]
+INSPECTORS: list[ItemInspector] = [ScalarInspector(), MappingInspector(), RecordInspector(), NumpyRowInspector(),
+                                   SequenceInspector(), ObjectInspector()]
 
 
 def register_handler(handler: ContainerHandler, *, first: bool = True) -> None:

@@ -1,5 +1,11 @@
-"""Value formatters."""
-from .model import MISSING, Cell, Column
+"""Value formatting: the bundled formatters, type formatters, and the rule for what a cell shows."""
+from __future__ import annotations
+
+import enum
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+from .model import MISSING, Cell, Column, Nesting, Table, is_record, is_scalar
 
 
 class FormatBytes:
@@ -46,6 +52,91 @@ class FormatCommas:
         if isinstance(number, str):
             number = int(number)
         return format(number, ',d')
+
+
+_TYPE_FORMATTERS: dict[type, Callable[[Any], str]] = {enum.Enum: lambda member: member.name}
+_UNSET: Any = object()
+
+
+def register_formatter(kind: type, formatter: Callable[[Any], str]) -> None:
+    """Format every value of a type (or of a subclass of it), in any column of any table.
+
+    A column's own formatter still wins, and so does a type formatter set on a table (Table.formatters).
+    """
+    _TYPE_FORMATTERS[kind] = formatter
+
+
+def unregister_formatter(kind: type) -> None:
+    """Remove a formatter added with register_formatter. Raises KeyError if there is none for that type."""
+    del _TYPE_FORMATTERS[kind]
+
+
+def find_formatter(kind: type, table_formatters: Sequence[Mapping[type, Any]] = ()) -> Callable[[Any], str] | None:
+    """The type formatter for a type: a table's before the global ones, the most specific class first."""
+    for formatters in (*table_formatters, _TYPE_FORMATTERS):
+        if formatters:
+            for klass in kind.__mro__:
+                found = formatters.get(klass)
+                if found is not None:
+                    return found
+    return None
+
+
+def is_nestable(value: Any) -> bool:
+    """Can this value be drawn as a table of its own? Mappings, objects with fields, and sequences of those."""
+    if is_scalar(value):
+        return False
+    if isinstance(value, (list, tuple, set, frozenset)) and not is_record(value):
+        return bool(value) and all(not is_scalar(element) for element in value)
+    return True
+
+
+class Resolver:
+    """Works out what each cell of one table shows. The order, first that applies:
+
+    1. the cell's or the column's formatter (called even for None);
+    2. a type formatter of the table, then a global one;
+    3. the column's nesting mode, or the table's nesting depth: the value as a table of its own;
+    4. str(), with None blank.
+    """
+
+    def __init__(self, table: Table) -> None:
+        self.table = table
+        self._maps = (table.formatters,) if table.formatters else ()
+        self._by_type: dict[type, Any] = {}
+
+    def resolve(self, column: Column, cell: Cell) -> str | Table:
+        """The cell's text, or a Table when the value is to be drawn nested."""
+        value = cell.value
+        if value is MISSING:
+            return ''
+        formatter = cell.formatter or column.formatter
+        if formatter is not None:
+            return formatter(value)
+        kind = type(value)
+        if kind is str:
+            return value
+        formatter = self._by_type.get(kind, _UNSET)
+        if formatter is _UNSET:
+            formatter = self._by_type[kind] = find_formatter(kind, self._maps)
+        if formatter is not None:
+            return formatter(value)
+        if value is None:
+            return ''
+        nesting = column.nesting
+        if (nesting is Nesting.NESTED or (nesting is None and self.table.nesting_depth > 0)) and is_nestable(value):
+            return self._nested(value)
+        return str(value)
+
+    def _nested(self, value: Any) -> Table:
+        from .ingest import IngestOptions, _ingest  # ingest imports this module's users
+
+        table = self.table
+        options = table.options if isinstance(table.options, IngestOptions) else IngestOptions()
+        nested = _ingest(value, None, options)
+        nested.formatters = table.formatters
+        nested.nesting_depth = max(table.nesting_depth - 1, 0)
+        return nested
 
 
 def cell_text(column: Column, cell: Cell) -> str:

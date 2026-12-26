@@ -36,12 +36,13 @@ def test_iterable_of_iterables():
 
 
 def test_iterable_of_dicts():
-    d1 = {1: 'a', 2: 'b', 3: 'c', 4: 'd'}
-    d2 = {5: 'e', 6: 'f', 7: 'g', 8: 'h'}
+    # 2.0: the keys are the headers and the values are the cells (0.1.x showed the keys as cell values).
+    d1 = {'col1': 1, 'col2': 2, 'col3': 3, 'col4': 4}
+    d2 = {'col1': 5, 'col2': 6, 'col3': 7, 'col4': 8}
     iterable_of_dicts = [OrderedDict(sorted(d1.items(), key=lambda t: t[0])),
                          OrderedDict(sorted(d2.items(), key=lambda t: t[0]))]
     table = tf.generate_table(iterable_of_dicts)
-    assert table == EXPECTED_BASIC
+    assert table == EXPECTED_WITH_HEADERS
 
 
 def test_dict_of_iterables():

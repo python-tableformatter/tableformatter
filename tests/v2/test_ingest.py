@@ -41,13 +41,9 @@ def test_generator_consumed_once():
     assert calls == [0, 1, 2]
 
 
-def test_strings_and_mappings_are_not_row_sequences():
-    with pytest.raises(TypeError, match="cannot ingest str"):
-        tf.ingest("abc")
-    with pytest.raises(TypeError, match="cannot ingest dict"):
-        tf.ingest({"a": 1})  # a dict of plain values gets its own handler in slice 6
-    with pytest.raises(TypeError, match="no inspector for row item of type str"):
-        tf.ingest(["ab", "cd"])
+def test_strings_are_values_not_rows_of_characters():
+    assert values(tf.ingest("abc")) == [["abc"]]
+    assert values(tf.ingest(["ab", "cd"])) == [["ab"], ["cd"]]
 
 
 def test_explicit_columns_bind_positionally_and_are_not_mutated():

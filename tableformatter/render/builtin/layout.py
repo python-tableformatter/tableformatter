@@ -4,9 +4,10 @@ Ported from the 0.1.x TableFormatter.generate_table, without its transpose step.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from ...formatting import cell_text
+from ...formatting import Resolver
 from ...model import Style, Table, WrapMode, row_cell_styles
 from .text import ELLIPSIS, TableTextWrapper, ansi_wcswidth, display_width, text_wrap
 
@@ -28,13 +29,22 @@ class Layout:
     """[row][column] -> resolved style of each cell."""
 
 
-def compute_layout(table: Table, show_header: bool) -> Layout:
+def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], str] = str) -> Layout:
+    """Texts, widths and wrapping for a table. `nested` draws a table that sits inside a cell."""
     column_count = len(table.columns)
     column_styles = [table.resolve_style(i) for i in range(column_count)]
     max_widths = [style.max_width or 0 for style in column_styles]
 
-    raw_cells = [[cell_text(column, row.cell(column)).splitlines() for column in table.columns]
-                 for row in table.rows]
+    resolve = Resolver(table).resolve
+    raw_cells = []
+    for row in table.rows:
+        row_lines = []
+        for column in table.columns:
+            shown = resolve(column, row.cell(column))
+            if type(shown) is not str:
+                shown = nested(shown) if isinstance(shown, Table) else str(shown)
+            row_lines.append(shown.splitlines())
+        raw_cells.append(row_lines)
 
     # Resolve every cell's style first: a row or a cell may carry its own width limits.
     row_merges: dict[tuple, list[Style]] = {}
@@ -46,8 +56,11 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
     header_lines = [(column.header or '').splitlines() or [''] for column in table.columns]
     if show_header:
         widths = [max(map(display_width, lines)) for lines in header_lines]
+    # With a sample, only the first rows are measured; the widths found are then frozen for the rest.
+    sample = table.sample if table.sample is not None and table.sample < len(raw_cells) else None
+    measured = raw_cells if sample is None else raw_cells[:sample]
     if uniform:
-        for row_lines in raw_cells:
+        for row_lines in measured:
             for i, lines in enumerate(row_lines):
                 if lines:
                     widths[i] = max(widths[i], *map(display_width, lines))
@@ -58,13 +71,15 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
     else:
         # The header obeys the column's limit; each cell obeys its own.
         widths = [min(width, max_widths[i]) if max_widths[i] > 0 else width for i, width in enumerate(widths)]
-        for row_lines, styles in zip(raw_cells, cell_styles, strict=True):
+        for row_lines, styles in zip(measured, cell_styles, strict=False):
             for i, lines in enumerate(row_lines):
                 style = styles[i]
                 natural = max(map(display_width, lines)) if lines else 0
                 limit = style.max_width or 0
                 widths[i] = max(widths[i], min(natural, limit) if limit > 0 else natural, style.min_width or 0)
         widths = [max(width, style.min_width or 0) for width, style in zip(widths, column_styles, strict=True)]
+    if sample is not None:
+        widths = [max(width, 1) for width in widths]  # a later value needs at least one character to wrap into
 
     header = None
     header_height = 0
@@ -79,11 +94,14 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
 
     cells = []
     row_heights = []
-    for row_lines, styles in zip(raw_cells, cell_styles, strict=True):
+    for row_index, (row_lines, styles) in enumerate(zip(raw_cells, cell_styles, strict=True)):
         wrapped_row = []
+        late = sample is not None and row_index >= sample
         for i, lines in enumerate(row_lines):
             style = styles[i]
             line_max = max_widths[i] if uniform else style.max_width or 0
+            if late and not 0 < line_max <= widths[i]:
+                line_max = widths[i]  # past the sample: fit the frozen width
             if line_max <= 0:
                 wrapped_row.append(lines)  # no maximum width: nothing to wrap or measure again
                 continue

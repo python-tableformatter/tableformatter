@@ -1,7 +1,7 @@
 """Differential parity check against the frozen 0.1.x implementation.
 
 While the tests run, every tf.generate_table() call that gives columns is also drawn by 0.1.x (tests/legacy_0_1_x.py)
-and must be identical. Calls without columns are compared too until the 2.0 guessing rules replace the 0.1.x ones.
+and must be identical. Calls without columns use the 2.0 guessing rules, which differ on purpose, and are not compared.
 """
 import inspect
 from collections.abc import Iterator
@@ -22,7 +22,7 @@ def _generate_table_both_ways(*args, **kwargs):
     if isinstance(arguments["rows"], Iterator):
         arguments["rows"] = list(arguments["rows"])  # a generator can be read only once
     actual = compat.generate_table(**arguments)
-    if arguments["renderer"] is None:
+    if arguments["renderer"] is None and arguments["columns"]:
         expected = oracle.generate_table(arguments["rows"], arguments["columns"], arguments["grid_style"],
                                          arguments["transpose"], arguments["row_tagger"])
         assert actual == expected, f"2.0 output differs from 0.1.x:\n--- 0.1.x\n{expected}\n--- 2.0\n{actual}"

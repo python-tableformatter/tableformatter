@@ -2,18 +2,34 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Sequence
+import dataclasses
+import sys
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..model import CallableAccessor, Cell, Column, IndexAccessor, NameAccessor, Row, Table
+from .. import describe
+from ..model import (
+    CallableAccessor,
+    Cell,
+    Column,
+    IndexAccessor,
+    LabelAccessor,
+    NameAccessor,
+    Nesting,
+    Row,
+    Style,
+    Table,
+    is_scalar,
+)
 from . import registry
 from .handlers import ContainerHandler, Extracted
-from .inspectors import ItemInspector
+from .inspectors import InspectOptions, ItemInspector
 from .registry import register_handler, register_inspector, unregister_handler, unregister_inspector
 
 __all__ = [
     "ContainerHandler",
     "Extracted",
+    "InspectOptions",
     "ItemInspector",
     "ingest",
     "register_handler",
@@ -23,41 +39,90 @@ __all__ = [
 ]
 
 
+@dataclasses.dataclass(frozen=True)
+class IngestOptions:
+    """How a table was ingested; kept on the table so nested values are ingested the same way later."""
+
+    sample: int | None = None
+    inspect: InspectOptions = dataclasses.field(default_factory=InspectOptions)
+    handlers: tuple[ContainerHandler, ...] = ()
+    inspectors: tuple[ItemInspector, ...] = ()
+
+    def all_inspectors(self) -> list[ItemInspector]:
+        return [inspector.configure(self.inspect) if hasattr(inspector, "configure") else inspector
+                for inspector in [*self.inspectors, *registry.INSPECTORS]]
+
+
 def ingest(data: Any,
            columns: Sequence[str | Column] | None = None,
            *,
+           sample: int | None = None,
+           properties: bool = True,
+           standard_signals: bool = True,
+           annotations: bool = True,
            handlers: Sequence[ContainerHandler] = (),
            inspectors: Sequence[ItemInspector] = ()) -> Table:
-    """Build a Table from data, guessing rows and columns unless columns are given.
+    """Build a Table from almost any data, guessing rows and columns unless columns are given.
 
-    Column objects passed in are copied, never modified.
+    :param data: a list, tuple, set or generator of rows; a dict; a DataFrame or numpy array; or a single object.
+        Rows may be dicts, sequences, dataclasses, attrs classes, pydantic models, namedtuples, plain objects or
+        scalars, and need not all be of one kind.
+    :param columns: headers or Column objects. A plain name selects the key or attribute of that name on dict
+        and object rows, and labels a position on sequence rows. Column objects passed in are copied.
+    :param sample: look only at the first N rows to find the columns and measure their widths.
+    :param properties: include the properties of plain objects as columns.
+    :param standard_signals: read what dataclasses, attrs and pydantic say about fields (repr=False, title...).
+    :param annotations: read tableformatter annotations on classes (tf.Col, @tf.column, __tableformatter__).
+    :param handlers: container handlers tried before the registered ones.
+    :param inspectors: item inspectors tried before the registered ones.
     """
     if isinstance(columns, (str, bytes, bytearray)):
         raise TypeError("columns must be a sequence of headers or Columns, not a single string")
-    handler = next((h for h in [*handlers, *registry.HANDLERS] if h.matches(data)), None)
-    if handler is None:
-        raise TypeError(f"tableformatter cannot ingest {type(data).__name__}")
+    options = IngestOptions(sample=sample,
+                            inspect=InspectOptions(properties, standard_signals, annotations),
+                            handlers=tuple(handlers), inspectors=tuple(inspectors))
+    return _ingest(data, columns, options)
+
+
+def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOptions) -> Table:
+    handler = next(h for h in [*options.handlers, *registry.HANDLERS] if h.matches(data))
     extracted = handler.extract(data)
     # A tf.Row among the data carries one row's options: take its item and keep its style.
     given = [item if type(item) is Row else None for item in extracted.items]
     items = [item if row is None else row.item for item, row in zip(extracted.items, given, strict=True)]
+    sampled = items if options.sample is None else items[:options.sample]
+    all_inspectors = options.all_inspectors()
 
     if columns is not None:
-        table_columns = _bind_columns(columns)
+        table_columns = _bind_columns(columns, sampled, all_inspectors)
     elif extracted.columns is not None:
         table_columns = [column.copy() for column in extracted.columns]  # handlers may reuse their columns
     else:
-        table_columns = _infer_columns(items, [*inspectors, *registry.INSPECTORS])
+        table_columns = _infer_columns(sampled, all_inspectors)
+    table_columns = _expand_flattened(table_columns, sampled, all_inspectors)
 
-    rows = [Row.of(item, {col: Cell(_accessor(col).get(item)) for col in table_columns}) for item in items]
+    accessors = [(column, column.accessor) for column in table_columns]
+    rows = [Row.of(item, {column: Cell(accessor.get(item)) for column, accessor in accessors}) for item in items]
     for row, source in zip(rows, given, strict=True):
         if source is not None:
             row.style = copy.copy(source.style)
-    return Table(columns=table_columns, rows=rows)
+    if options.inspect.annotations:
+        _apply_class_row_options(rows, options)
+
+    row_header = extracted.row_header
+    if extracted.keys is not None:
+        key_column = Column(None)
+        table_columns.insert(0, key_column)
+        for row, key in zip(rows, extracted.keys, strict=True):
+            row.cells[key_column] = Cell(key)
+    return Table(columns=table_columns, rows=rows, row_header=row_header and extracted.keys is not None,
+                 sample=options.sample, options=options)
 
 
-def _bind_columns(columns: Sequence[str | Column]) -> list[Column]:
-    bound = []
+def _bind_columns(columns: Sequence[str | Column], items: list[Any], inspectors: list[ItemInspector]) -> list[Column]:
+    """Give each column asked for a source: an explicit one, or its name or position (see ingest)."""
+    bound: list[Column] = []
+    unsourced: list[tuple[int, Column]] = []
     for position, spec in enumerate(columns):
         if isinstance(spec, str):
             column = Column(header=spec)
@@ -72,22 +137,145 @@ def _bind_columns(columns: Sequence[str | Column]) -> list[Column]:
             elif column.attrib is not None:
                 column.accessor = NameAccessor(column.attrib)
             else:
-                column.accessor = IndexAccessor(position)
+                unsourced.append((position, column))
         bound.append(column)
+
+    names = [column.header for _, column in unsourced if column.header]
+    by_name = names_match(names, items)
+    for position, column in unsourced:
+        if by_name and column.header:
+            column.accessor = LabelAccessor(column.header, position)
+        else:
+            column.accessor = IndexAccessor(position)
+    _inherit_class_options(bound, items, inspectors)
     return bound
+
+
+def names_match(names: Sequence[str], items: Sequence[Any]) -> bool:
+    """Is any of these names a key or attribute of a mapping or object row?"""
+    if not names:
+        return False
+    numpy = sys.modules.get("numpy")
+    for item in items:
+        if isinstance(item, Mapping):
+            if any(name in item for name in names):
+                return True
+        elif is_scalar(item) or (numpy is not None and isinstance(item, numpy.ndarray)):
+            continue
+        elif any(_has_field(item, name) for name in names):
+            return True
+    return False
+
+
+def _has_field(item: Any, name: str) -> bool:
+    """Does the row have this attribute as data (not as a method of its type, such as a list's count)?"""
+    try:
+        value = getattr(item, name)
+    except Exception:
+        return False
+    return not (callable(value) and getattr(value, "__self__", None) is item) or name in getattr(item, "__dict__", ())
+
+
+def _inherit_class_options(columns: list[Column], items: list[Any], inspectors: list[ItemInspector]) -> None:
+    """A column that names a field takes the options the field's class declares, where the call gave none."""
+    named = {}
+    for column in columns:
+        accessor = column.accessor
+        name = accessor.name if isinstance(accessor, (LabelAccessor, NameAccessor)) else None
+        if name is not None:
+            named.setdefault(name, []).append(column)
+    if not named:
+        return
+    seen: set[type] = set()
+    for item in items:
+        if type(item) in seen or isinstance(item, Mapping) or is_scalar(item):
+            continue
+        seen.add(type(item))
+        inspector = next((i for i in inspectors if i.matches(item)), None)
+        if inspector is None:
+            continue
+        for template in inspector.columns(item):
+            name = getattr(template.accessor, "name", None)
+            for column in named.pop(name, ()):
+                column.formatter = column.formatter or template.formatter
+                column.nesting = column.nesting or template.nesting
+                column.description = column.description or template.description
+                column.style = Style.merge(template.style, column.style)
+        if not named:
+            return
 
 
 def _infer_columns(items: list[Any], inspectors: list[ItemInspector]) -> list[Column]:
     found: dict[Any, Column] = {}  # keyed by accessor, so the first-seen order is kept
+    last: list[Column] | None = None
     for item in items:
         inspector = next((i for i in inspectors if i.matches(item)), None)
         if inspector is None:
             raise TypeError(f"no inspector for row item of type {type(item).__name__}")
-        for column in inspector.columns(item):
-            found.setdefault(column.accessor, column)
-    return list(found.values())
+        columns = inspector.columns(item)
+        if columns is last:
+            continue  # the same templates as the previous row: nothing new
+        last = columns
+        for column in columns:
+            if column.accessor not in found:
+                found[column.accessor] = column
+    return [column.copy() for column in found.values()]
 
 
-def _accessor(column: Column):
-    assert column.accessor is not None  # bound or inferred columns always have one
-    return column.accessor
+def _expand_flattened(columns: list[Column], items: list[Any], inspectors: list[ItemInspector]) -> list[Column]:
+    """Replace each column whose nesting mode is FLATTEN by the columns of its values."""
+    if not any(column.nesting is Nesting.FLATTEN for column in columns):
+        return columns
+    expanded: list[Column] = []
+    for column in columns:
+        children = child_columns(column, items, inspectors) if column.nesting is Nesting.FLATTEN else None
+        expanded.extend(children if children else [column])
+    return expanded
+
+
+def child_columns(column: Column, items: list[Any], inspectors: list[ItemInspector],
+                  formatters: Sequence[Mapping[type, Any]] = ()) -> list[Column] | None:
+    """The parent.child columns that replace a column when its values are flattened, or None when they cannot be.
+
+    Values that are scalars or sequences are not flattened, and neither is a column a formatter applies to: its
+    own, or a type formatter for one of its values.
+    """
+    from ..formatting import find_formatter  # formatting imports the model, as this module does
+
+    if column.formatter is not None or column.accessor is None:
+        return None
+    values = [value for value in (column.accessor.get(item) for item in items) if value is not None and value]
+    values = [value for value in values if not (is_scalar(value) or _is_plain_sequence(value))]
+    if not values or any(find_formatter(type(value), formatters) is not None for value in values):
+        return None
+    children = _infer_columns(values, inspectors)
+    for child in children:
+        child.header = f"{column.header}.{child.header}" if column.header else child.header
+        child.accessor = _chain(column.accessor, child.accessor)
+    return children
+
+
+def _chain(outer: Any, inner: Any) -> Any:
+    from ..model import ChainAccessor
+
+    return ChainAccessor(outer, inner)
+
+
+def _is_plain_sequence(value: Any) -> bool:
+    return isinstance(value, Sequence) and not hasattr(type(value), "_fields")
+
+
+def _apply_class_row_options(rows: list[Row], options: IngestOptions) -> None:
+    """Row options a class declares in __tableformatter__ (a text colour, fixed or computed per item)."""
+    colours: dict[type, Any] = {}
+    inspect = options.inspect
+    for row in rows:
+        kind = type(row.item)
+        if kind not in colours:
+            declared = getattr(kind, "__tableformatter__", None)
+            colours[kind] = describe.class_info(kind, inspect.standard_signals, True, inspect.properties).row_color \
+                if isinstance(declared, Mapping) else None
+        colour = colours[kind]
+        if colour is not None and row.style.text_color is None:
+            row.style.text_color = colour(row.item) if callable(colour) else colour
+

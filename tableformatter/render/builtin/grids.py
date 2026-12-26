@@ -228,3 +228,31 @@ def set_default_grid(grid: Grid) -> None:
 def get_default_grid() -> Grid:
     """Return the grid style used when a table does not name one."""
     return DEFAULT_GRID
+
+
+class InnerGrid(Grid):
+    """Inner lines only: column dividers and a line under the header, with no outer border.
+
+    Used for a table drawn inside a cell of another table, where the outer table's grid is the border.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.show_header = True
+        self.border_top = False
+        self.border_bottom = False
+        self.border_left = False
+        self.border_right = False
+        self.border_header_divider = True
+        self.border_header_divider_span = '─'
+        self.border_header_col_divider = '┼'
+        self.border_header_header_col_divider = '╫'
+        self.col_divider = True
+        self.row_divider = False
+        self.cell_pad_char = ' '
+
+    def col_divider_span(self, row_index: int | None) -> str:
+        return '│'
+
+    def header_col_divider_span(self, row_index: int | None) -> str:
+        return '║'

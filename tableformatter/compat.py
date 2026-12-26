@@ -12,9 +12,10 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .ingest import ingest
+from .ingest import ingest, names_match
 from .model import (
     MISSING,
+    AttrAccessor,
     Column,
     ColumnAlignment,
     Row,
@@ -92,6 +93,21 @@ class _Position:
             return _positional(item)[self.index]
         except IndexError:
             return MISSING
+
+
+@dataclass(frozen=True)
+class _NameOrPosition:
+    """A plain column name: the key or attribute of that name where a row has one, else the 0.1.x position."""
+
+    name: str
+    index: int
+
+    def get(self, item: Any) -> Any:
+        if isinstance(item, Mapping):
+            return item[self.name] if self.name in item else MISSING
+        if not isinstance(item, (str, bytes, tuple, list)) and hasattr(item, self.name):
+            return AttrAccessor(self.name).get(item)
+        return _Position(self.index).get(item)
 
 
 @dataclass(frozen=True)
@@ -180,8 +196,25 @@ def legacy_table(rows: Any,
     """
     if isinstance(rows, Iterator):
         rows = list(rows)
+    style = Style(padding=cell_padding, max_width=max_column_width,
+                  header_halign=default_header_horiz_align, header_valign=default_header_vert_align,
+                  cell_halign=default_cell_horiz_align, cell_valign=default_cell_vert_align)
 
-    # generate_table() preprocessing
+    if columns is None or (isinstance(columns, Collection) and len(columns) == 0):
+        # No columns given: the same guessing as ingest().
+        table = ingest(rows)
+        for row in table.rows:
+            if row.style.text_color is None:
+                options = _tag(row_tagger, row.item)
+                if ROW_OPT_TEXT_COLOR in options:
+                    row.style.text_color = options[ROW_OPT_TEXT_COLOR]
+        if not show_header:
+            table.show_header = False
+        table.row_header = table.row_header or row_show_header
+        table.style = style
+        return table.transpose() if transpose else table
+
+    # Columns given: read the rows as 0.1.x did.
     if isinstance(rows, dict):
         if not columns:
             columns = rows.keys()
@@ -195,16 +228,12 @@ def legacy_table(rows: Any,
             columns = rows.columns
         rows = rows.values
 
-    if isinstance(columns, Collection) and len(columns) > 0:
-        columns = list(columns)
-        if use_attribs is None:
-            use_attribs = all(_names_attribute(options) or callable(options.get(COL_OPT_OBJECT_FORMATTER))
-                              for _, options in map(_split_spec, columns))
-            use_attribs = use_attribs and not all(isinstance(spec, Column) and spec.accessor is not None
-                                                  for spec in columns)
-    else:
-        show_header = False
-        columns = [str(i) for i in range(max((len(row.values if isinstance(row, Row) else row) for row in rows), default=0))]
+    columns = list(columns)
+    if use_attribs is None:
+        use_attribs = all(_names_attribute(options) or callable(options.get(COL_OPT_OBJECT_FORMATTER))
+                          for _, options in map(_split_spec, columns))
+        use_attribs = use_attribs and not all(isinstance(spec, Column) and spec.accessor is not None
+                                              for spec in columns)
     use_attribs = bool(use_attribs)
 
     overrides = column_overrides or {}
@@ -226,21 +255,34 @@ def legacy_table(rows: Any,
             item, options = _attribute_entry(given.item if given is not None else entry, row_tagger)
         else:
             item, options = _positional_entry(given.values if given is not None else entry, len(columns), row_tagger)
-        style = copy.copy(given.style) if given is not None else Style()
-        if style.text_color is None and ROW_OPT_TEXT_COLOR in options:
-            style.text_color = options[ROW_OPT_TEXT_COLOR]
+        row_style = copy.copy(given.style) if given is not None else Style()
+        if row_style.text_color is None and ROW_OPT_TEXT_COLOR in options:
+            row_style.text_color = options[ROW_OPT_TEXT_COLOR]
         items.append(item)
-        row_styles.append(style)
+        row_styles.append(row_style)
+
+    if not use_attribs:
+        _select_by_name(columns, model_columns, items)
 
     table = ingest(items, model_columns)
     table.show_header = show_header
     table.row_header = row_show_header
-    table.style = Style(padding=cell_padding, max_width=max_column_width,
-                        header_halign=default_header_horiz_align, header_valign=default_header_vert_align,
-                        cell_halign=default_cell_horiz_align, cell_valign=default_cell_vert_align)
-    for row, style in zip(table.rows, row_styles, strict=True):
-        row.style = style
+    table.style = style
+    for row, row_style in zip(table.rows, row_styles, strict=True):
+        row.style = row_style
     return table.transpose() if transpose else table
+
+
+def _select_by_name(specs: list[Any], columns: list[Column], items: list[Any]) -> None:
+    """Plain column names select the key or attribute of that name on dict and object rows (new in 2.0).
+
+    Only when at least one name matches such a row; otherwise names stay positional labels, as in 0.1.x.
+    """
+    plain = [(position, column) for position, (spec, column) in enumerate(zip(specs, columns, strict=True))
+             if isinstance(column.accessor, _Position) and column.header]
+    if plain and names_match([column.header for _, column in plain], items):
+        for position, column in plain:
+            column.accessor = _NameOrPosition(column.header, position)
 
 
 def _tag(row_tagger: Callable[[Any], dict | None] | None, row_object: Any) -> dict:

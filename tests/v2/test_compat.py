@@ -40,8 +40,13 @@ def _same_as_0_1_x(rows, columns=None, **kwargs):
     return actual
 
 
-def test_compat_pads_unequal_dict_columns():
-    out = _same_as_0_1_x({"a": [1, 2], "b": [3]})
+def test_dict_of_unequal_lists_is_a_row_per_key_now():
+    out = tf.BuiltinRenderer(grid=tf.FancyGrid()).render(compat.legacy_table({"a": [1, 2], "b": [3]}))
+    assert out.splitlines()[1] == "║ a ║ 1 │ 2 ║" and out.splitlines()[3] == "║ b ║ 3 │   ║"
+
+
+def test_dict_with_columns_given_still_pads_as_0_1_x():
+    out = _same_as_0_1_x({"a": [1, 2], "b": [3]}, ["A", "B"])
     assert "║ 2 │   ║" in out
 
 
@@ -100,11 +105,25 @@ def test_tagger_sees_objects_but_not_dict_rows():
     assert seen == [o]
 
 
-def test_dataframe_values_keep_0_1_x_float_upcasting():
+def test_dataframe_values_keep_their_column_types():
+    # 0.1.x read DataFrame.values, which turned the ints of a mixed frame into floats ("1.0"). Changed on purpose.
     pd = pytest.importorskip("pandas")
-    assert "1.0" in _same_as_0_1_x(pd.DataFrame({"i": [1, 2], "f": [0.5, 1.5]}))
+    frame = pd.DataFrame({"i": [1, 2], "f": [0.5, 1.5]})
+    out = tf.BuiltinRenderer(grid=tf.FancyGrid()).render(compat.legacy_table(frame))
+    assert "║ 1 │ 0.5 ║" in out
+    assert "1.0" in _same_as_0_1_x(frame, ["i", "f"])
 
 
-def test_use_attribs_without_attribute_raises_0_1_x_error():
-    with pytest.raises(ValueError, match="Attribute name or Object formatter is required for B"):
-        compat.legacy_table([], [tf.Column("A", attrib="a"), "B"], use_attribs=True)
+def test_plain_names_select_keys_when_they_match():
+    rows = [{"b": 2, "a": 1}, {"a": 3, "b": 4}]
+    out = tf.BuiltinRenderer(grid=tf.FancyGrid()).render(compat.legacy_table(rows, ["a", "b"]))
+    assert "║ 1 │ 2 ║" in out and "║ 3 │ 4 ║" in out
+    _same_as_0_1_x(rows, ["First", "Second"])  # no name matches: positional, as in 0.1.x
+
+
+def test_row_tagger_without_columns():
+    def tagger(row):
+        return {compat.ROW_OPT_TEXT_COLOR: "<T>"} if row["n"] > 1 else None
+
+    t = compat.legacy_table([{"n": 1}, {"n": 2}], row_tagger=tagger)
+    assert [r.style.text_color for r in t.rows] == [None, "<T>"]
