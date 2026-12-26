@@ -8,6 +8,7 @@ from .handlers import (
     MappingHandler,
     ObjectHandler,
     RecordHandler,
+    SeriesHandler,
     StructuredArrayHandler,
 )
 from .inspectors import (
@@ -18,12 +19,15 @@ from .inspectors import (
     RecordInspector,
     ScalarInspector,
     SequenceInspector,
+    SeriesInspector,
 )
 
 # Specific before general: DataFrames, arrays, pydantic models and namedtuples are all iterable too.
-HANDLERS: list[ContainerHandler] = [DataFrameHandler(), StructuredArrayHandler(), MappingHandler(), RecordHandler(),
+HANDLERS: list[ContainerHandler] = [DataFrameHandler(), SeriesHandler(), StructuredArrayHandler(), MappingHandler(),
+                                    RecordHandler(),
                                     IterableHandler(), ObjectHandler()]
-INSPECTORS: list[ItemInspector] = [ScalarInspector(), MappingInspector(), RecordInspector(), NumpyRowInspector(),
+INSPECTORS: list[ItemInspector] = [SeriesInspector(), ScalarInspector(), MappingInspector(), RecordInspector(),
+                                   NumpyRowInspector(),
                                    SequenceInspector(), ObjectInspector()]
 
 

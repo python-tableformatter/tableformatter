@@ -118,10 +118,23 @@ class ClassInfo:
     """A text colour for rows of this class: a string, or a callable taking the row item."""
 
 
-@functools.cache
 def class_info(cls: type, standard: bool = True, annotations: bool = True, properties: bool = True,
                instance_names: tuple[str, ...] = ()) -> ClassInfo:
-    """What a class says about its columns. Cached per class and options; columns are templates to copy.
+    """What a class says about its columns. Columns are templates to copy.
+
+    The most recently used answers are remembered (see clear_cache()); a class that cannot be hashed is read
+    afresh each time.
+    """
+    try:
+        return _class_info(cls, standard, annotations, properties, instance_names)
+    except TypeError:
+        return _class_info.__wrapped__(cls, standard, annotations, properties, instance_names)
+
+
+@functools.lru_cache(maxsize=512)
+def _class_info(cls: type, standard: bool, annotations: bool, properties: bool,
+                instance_names: tuple[str, ...]) -> ClassInfo:
+    """class_info, remembered. Bounded, so a program that keeps making classes does not keep them all alive.
 
     instance_names are the attributes found on one instance: for a class that does not declare its fields, the
     public ones the class did not mention follow the fields it did.
@@ -289,4 +302,8 @@ def _column(field: _Field) -> Column:
 
 def clear_cache() -> None:
     """Forget what has been read from classes (after changing a class's annotations at run time)."""
-    class_info.cache_clear()
+    _class_info.cache_clear()
+
+
+class_info.cache_info = _class_info.cache_info  # type: ignore[attr-defined]
+class_info.cache_clear = _class_info.cache_clear  # type: ignore[attr-defined]

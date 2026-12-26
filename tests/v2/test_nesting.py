@@ -103,7 +103,7 @@ def test_nested_depth_is_bounded():
     t = tf.ingest([loop])
     t.nesting_depth = 3
     out = GRID.render(t)
-    assert out.count("root") == 5 and "{'name': 'root', 'self': {...}}" in out
+    assert out.count("root") == 3 and "{'name': 'root', 'self': {...}}" in out
     deep = {"a": {"b": {"c": {"d": 1}}}}
     t = tf.ingest([deep])
     t.nesting_depth = 1

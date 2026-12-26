@@ -81,7 +81,7 @@ def to_rich(table: Table, *, box: rich.box.Box | None = None, **options: Any) ->
 def _cell(resolver: Resolver, maps: tuple, column: Any, cell: Any, style: Style, column_style: Style) -> Any:
     value = cell.value
     if value is not MISSING and value is not None and cell.formatter is None and column.formatter is None \
-            and find_formatter(type(value), maps) is None:
+            and find_formatter(type(value), maps, resolver.table.default_formatters) is None:
         if hasattr(value, "__rich__") or hasattr(value, "__rich_console__"):
             return value
         if hasattr(value, "__rich_repr__"):

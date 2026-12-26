@@ -222,6 +222,10 @@ tf.ingest(rows, sample=100)                              # measure the first 100
 for chunk in tf.stream(row_source, sample=20):           # draw rows as they arrive
     sys.stdout.write(chunk)
 ```
+Known limits when columns get very narrow: the truncating wrap modes count characters, so wide (East Asian)
+text can overrun a narrowed column; text containing colour codes is wrapped without regard to them; and a table
+nested in a cell is never narrowed, so its column keeps the nested table's width.
+
 `tf.stream()` reads the first `sample` rows to settle the columns and widths, draws them, then draws each later
 row at once. A later value that is wider wraps or is truncated; a key first seen after the sample is not a
 column. The chunks joined together are exactly the sampled render.

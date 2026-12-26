@@ -37,6 +37,10 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
     * A dict of dicts or objects is drawn one row per key, the key as a header column
     * A list of objects that are not iterable is read by attributes and properties (0.1.x raised an error)
     * A pandas DataFrame keeps each column's own type (0.1.x showed the integers of a mixed frame as `1.0`)
+    * An Enum value shows its name (`RED`, not `Color.RED`) in guessed tables and in `tf.ingest()`. Calls to
+      `generate_table()` that give columns still show `Color.RED`
+    * A list of pandas Series (rows of `DataFrame.iterrows()`) is read by index label; a Series on its own is
+      drawn as label/value rows
     * A `tf.Row` with options is no longer counted as having one extra column
     * `tf.Row('abc')` holds one value, `'abc'`
     * Empty data draws nothing (an empty string)
@@ -52,6 +56,11 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
       `row_show_header` and a grid that hides headers (`SparseGrid`), the header row is hidden; some transposed
       tables with row options that raised `IndexError` in 0.1.x are now drawn
     * The colour constants of `colored` are empty when output is not a terminal, as that library decides
+    * `tf.Column(...)` and `tf.Row(...)` are objects of their own classes. In 0.1.x a `Column` was a
+      `(name, options)` tuple and a `Row` was a tuple, so code that unpacked, indexed or compared them must
+      use their attributes instead (`column.header`, `row.values`)
+    * In a transposed table the heading cells keep their own look: a column's width limit, truncation and
+      colour apply to its data only
     * Assigning to `tf.DEFAULT_GRID` has no effect; use `tf.set_default_grid()`
     * Python 3.10 or later is required
 * Internal

@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from ..model import Column, IndexAccessor, ItemAccessor, is_record, is_scalar
+from ..model import Column, IndexAccessor, ItemAccessor, is_record, is_scalar, is_series
 
 
 @dataclass
@@ -39,14 +39,17 @@ class IterableHandler:
         return isinstance(data, Iterable) and not isinstance(data, (str, bytes, bytearray, Mapping))
 
     def extract(self, data: Any) -> Extracted:
-        return Extracted(list(data))
+        try:
+            return Extracted(list(data))
+        except Exception:  # iterable by its type, but not in fact (a 0-d array, a write-only file): one row
+            return Extracted([data])
 
 
 class MappingHandler:
     """Dicts and other mappings. What the values are decides the shape:
 
     - all lists or tuples of one length: the keys are columns, one row per position (as in 0.1.x);
-    - any scalar among them (a record, like a JSON object): one row per key, with the key and its value;
+    - any plain value among them, None aside (a record, like a JSON object): one row per key, with the key and its value;
     - otherwise (all objects, dicts, or lists of different lengths): one row per key, the key first, then the
       value's own columns.
     """
@@ -59,9 +62,10 @@ class MappingHandler:
         if all(isinstance(value, (list, tuple)) for value in values) and len({len(value) for value in values}) <= 1:
             columns = [Column(str(key), accessor=IndexAccessor(i)) for i, key in enumerate(data)]
             return Extracted(list(zip(*values, strict=True)), columns)
-        if any(is_scalar(value) for value in values):
+        # None says nothing either way: {"a": {...}, "b": None} is still a row per key.
+        if any(value is not None and is_scalar(value) for value in values) or all(value is None for value in values):
             return Extracted(values, [Column(None, accessor=ItemAccessor())], keys=list(data), row_header=True)
-        return Extracted(values, keys=list(data), row_header=True)
+        return Extracted([{} if value is None else value for value in values], keys=list(data), row_header=True)
 
 
 class RecordHandler:
@@ -82,6 +86,16 @@ class ObjectHandler:
 
     def extract(self, data: Any) -> Extracted:
         return Extracted([] if data is None else [data])
+
+
+class SeriesHandler:
+    """A pandas Series on its own: one row per index label, with the label and its value."""
+
+    def matches(self, data: Any) -> bool:
+        return is_series(data)
+
+    def extract(self, data: Any) -> Extracted:
+        return Extracted(list(data), [Column(None, accessor=ItemAccessor())], keys=list(data.index), row_header=True)
 
 
 class DataFrameHandler:

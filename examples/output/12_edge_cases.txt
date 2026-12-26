@@ -133,15 +133,22 @@
 ╚═══╧═══╧════════╧═══╧═══╧════════════╝
 
 --- named columns over mixed rows: missing means blank
-╔═══╤════════╤═══╗
-║ y │ radius │ x ║
-╠═══╪════════╪═══╣
-║   │        │ 1 ║
-╟───┼────────┼───╢
-║ 4 │        │ 3 ║
-╟───┼────────┼───╢
-║ 6 │ 1.5    │ 5 ║
-╚═══╧════════╧═══╝
+╔═══╤═══╤════════╗
+║ y │ x │ radius ║
+╠═══╪═══╪════════╣
+║   │ 1 │        ║
+╟───┼───┼────────╢
+║ 3 │ 4 │        ║
+╟───┼───┼────────╢
+║ 6 │ 5 │ 1.5    ║
+╚═══╧═══╧════════╝
+
+--- names that are not all fields of a namedtuple label its positions
+╔═══╤════════╗
+║ x │ height ║
+╠═══╪════════╣
+║ 3 │ 4      ║
+╚═══╧════════╝
 
 --- headers 'count' and 'index' over tuples are just headers
 ╔═══════╤═══════╗
@@ -226,7 +233,7 @@
 ╚═══╧═══╝
 
 ''
---- a 0.1.x option tuple given to ingest() raises TypeError: columns must be header strings or tableformatter.model.Column objects, not tuple. The 0.1.x (name, options) tuples work with tf.generate_table().
+--- a 0.1.x option tuple given to ingest() raises TypeError: columns must be header strings or tf.Column objects, not tuple. The 0.1.x (name, options) tuples work with tf.generate_table().
 --- an unknown nesting mode raises ValueError: 'sideways' is not a valid Nesting
 --- an unknown column name in TableFormatter raises ValueError: Invalid column name: B
 --- stream(sample=0) raises ValueError: sample must be at least 1

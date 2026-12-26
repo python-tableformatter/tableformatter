@@ -97,6 +97,12 @@ def is_record(value: Any) -> bool:
     return pydantic is not None and isinstance(value, pydantic.BaseModel)
 
 
+def is_series(value: Any) -> bool:
+    """Is this a pandas Series? False when pandas has not been imported: nothing here imports it."""
+    pandas = sys.modules.get("pandas")
+    return pandas is not None and isinstance(value, pandas.Series)
+
+
 def is_scalar(value: Any) -> bool:
     """True for a value shown as one cell: text, numbers, dates, None... and anything with no fields to show."""
     if isinstance(value, _SCALAR_TYPES):
@@ -105,7 +111,11 @@ def is_scalar(value: Any) -> bool:
         return False
     numpy = sys.modules.get("numpy")
     if numpy is not None and isinstance(value, numpy.ndarray):
+        return value.ndim == 0  # a 0-d array holds one value
+    if is_series(value):
         return False
+    if numpy is not None and isinstance(value, numpy.generic):
+        return True
     if hasattr(type(value), "__slots__"):
         return False
     attributes = getattr(value, "__dict__", None)
@@ -149,9 +159,12 @@ class IndexAccessor:
         try:
             return item[self.index]
         except (IndexError, KeyError):
-            return MISSING
+            pass
         except TypeError:
             return item if self.index == 0 and is_scalar(item) else MISSING  # a plain value is a row of one
+        if self.index == 0 and not isinstance(item, Sequence) and is_scalar(item):
+            return item  # a numpy scalar can be subscripted, but holds one value
+        return MISSING
 
 
 @dataclass(frozen=True)
@@ -182,7 +195,9 @@ class KeyAccessor:
     key: Any
 
     def get(self, item: Any) -> Any:
-        if isinstance(item, Mapping) and self.key in item:
+        if isinstance(item, Mapping):
+            return item[self.key] if self.key in item else MISSING
+        if is_series(item) and self.key in item.index:
             return item[self.key]
         return MISSING
 
@@ -249,14 +264,24 @@ class LabelAccessor:
 
     name: str
     index: int
+    names: tuple[str, ...] = ()
+    """Every plain name given in the same call. A namedtuple row is read by name only when all of them are its
+    fields; otherwise the names are taken as labels for its positions."""
 
     def get(self, item: Any) -> Any:
         if isinstance(item, Mapping):
             return item[self.name] if self.name in item else MISSING
         if isinstance(item, _SCALAR_TYPES):
-            return item if self.index == 0 and not isinstance(item, (str, bytes, bytearray)) else MISSING
-        if hasattr(item, "__getitem__") and not hasattr(item, self.name) and not is_record(item):
-            return IndexAccessor(self.index).get(item)  # a record without the name has no such field: no fallback
+            return item if self.index == 0 else MISSING
+        if isinstance(item, tuple):
+            fields = getattr(item, "_fields", None)
+            if fields and all(name in fields for name in self.names or (self.name,)):
+                return getattr(item, self.name)
+            return IndexAccessor(self.index).get(item)
+        if is_series(item):
+            return item[self.name] if self.name in item.index else MISSING
+        if hasattr(item, "__getitem__") and not is_record(item):
+            return IndexAccessor(self.index).get(item)  # a sequence: its methods and attributes are not fields
         return AttrAccessor(self.name).get(item)
 
 
@@ -480,6 +505,10 @@ class Table:
     """The first column is drawn as a header column."""
     sample: int | None = None
     """Measure column widths on the first N rows only; later, wider cells wrap to the width found. None: all rows."""
+    default_formatters: bool = True
+    """Use the built-in type formatters (an Enum shows its name). Off for 0.1.x-style calls that give columns."""
+    nesting_path: frozenset = field(default_factory=frozenset, repr=False, compare=False)
+    """Identities of the values this table is nested inside, so a value that contains itself is drawn once."""
     max_table_width: int | None = None
     """The most characters a line of the drawn table may take; the widest columns are narrowed to fit. None: no limit."""
     formatters: dict[type, Callable[[Any], str]] = field(default_factory=dict)
@@ -536,7 +565,9 @@ class Table:
         for source in sources:
             cells: dict[Column, Cell] = {}
             if header_column is not None:
-                pinned = Style(cell_halign=ColumnAlignment.AlignRight, cell_valign=ColumnAlignment.AlignTop)
+                # A heading keeps its own look: the column's width limits, wrap mode and colour are for the data.
+                pinned = Style(cell_halign=ColumnAlignment.AlignRight, cell_valign=ColumnAlignment.AlignTop,
+                               max_width=0, min_width=0, wrap_mode=WrapMode.WRAP, wrap_prefix='', text_color='')
                 cells[header_column] = Cell(source.header or '', pinned, formatter=_header_text)
             for row, column in zip(self.rows, data_columns, strict=True):
                 original = row.cell(source)
@@ -547,6 +578,7 @@ class Table:
         return Table(columns=new_columns, rows=new_rows, style=copy.copy(self.style),
                      show_header=heading_source is not None, row_header=header_visible,
                      max_table_width=self.max_table_width, formatters=self.formatters,
+                     default_formatters=self.default_formatters, nesting_path=self.nesting_path,
                      nesting_depth=self.nesting_depth, options=self.options)
 
     def flatten(self, column: Column) -> list[Column]:

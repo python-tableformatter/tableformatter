@@ -49,7 +49,9 @@ print(table.render())
 
 # --- a column's own formatter beats every type formatter.
 print("--- a column formatter wins over the type formatters")
-print(tf.generate_table(events, [tf.Column("when", formatter=lambda d: f"{d:%H:%M:%S}"), "level", "cost"]))
+print(tf.ingest(events, [tf.Column("when", formatter=lambda d: f"{d:%H:%M:%S}"), "level", "cost"]).render())
+# (tf.generate_table() with columns keeps one 0.1.x habit: it shows Level.LOW, not LOW. Type formatters that you
+# register apply there too; only the built-in Enum default is left out.)
 
 # --- the most specific class wins.
 tf.register_formatter(int, tf.FormatCommas())

@@ -13,6 +13,7 @@ from ..model import (
     Cell,
     Column,
     IndexAccessor,
+    KeyAccessor,
     LabelAccessor,
     NameAccessor,
     Nesting,
@@ -87,10 +88,18 @@ def ingest(data: Any,
 def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOptions) -> Table:
     handler = next(h for h in [*options.handlers, *registry.HANDLERS] if h.matches(data))
     extracted = handler.extract(data)
-    items = [item.item if type(item) is Row else item for item in extracted.items]  # tf.Row wraps one row's item
+    items = [item.item if isinstance(item, Row) else item for item in extracted.items]  # tf.Row wraps one row's item
     sampled = items if options.sample is None else items[:options.sample]
     all_inspectors = options.all_inspectors()
 
+    key_column = Column(None)
+    if columns is not None and extracted.columns is not None:
+        # The container has columns of its own (a DataFrame's, a dict of lists', a record's key and value).
+        columns = list(columns)
+        if extracted.keys is not None and columns:
+            key_column = _as_column(columns.pop(0))  # the first name given labels the keys
+            columns += [column.copy() for column in extracted.columns[len(columns):]]
+        columns = _bind_to_container(columns, extracted.columns, by_position=extracted.keys is not None)
     if columns is not None:
         table_columns = _bind_columns(columns, sampled, all_inspectors)
     elif extracted.columns is not None:
@@ -103,7 +112,6 @@ def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOp
 
     row_header = extracted.row_header
     if extracted.keys is not None:
-        key_column = Column(None)
         table_columns.insert(0, key_column)
         for row, key in zip(rows, extracted.keys, strict=True):
             row.cells[key_column] = Cell(key)
@@ -120,7 +128,7 @@ def build_rows(items: Sequence[Any], columns: Sequence[Column], options: IngestO
     accessors = [(column, column.accessor) for column in columns]
     rows = []
     for item in items:
-        given = item if type(item) is Row else None
+        given = item if isinstance(item, Row) else None
         if given is not None:
             item = given.item
         row = Row.of(item, {column: Cell(accessor.get(item)) for column, accessor in accessors})
@@ -132,6 +140,37 @@ def build_rows(items: Sequence[Any], columns: Sequence[Column], options: IngestO
     return rows
 
 
+def _as_column(spec: Any) -> Column:
+    if isinstance(spec, str):
+        return Column(header=spec)
+    if isinstance(spec, Column):
+        return spec.copy()
+    raise TypeError(f"columns must be header strings or tf.Column objects, not {type(spec).__name__}. "
+                    f"The 0.1.x (name, options) tuples work with tf.generate_table().")
+
+
+def _bind_to_container(columns: Sequence[Any], own: Sequence[Column], *, by_position: bool) -> list[Column]:
+    """Point the columns that only have a name at the container's own columns.
+
+    By label when any name is one of the container's labels (a name that is not is then a blank column);
+    otherwise, or when `by_position`, in order.
+    """
+    bound = [_as_column(spec) for spec in columns]
+    unsourced = [column for column in bound
+                 if column.accessor is None and column.attrib is None and column.obj_formatter is None]
+    labels = {column.header: column for column in own if column.header is not None}
+    by_label = not by_position and any(column.header in labels for column in unsourced)
+    for position, column in enumerate(bound):
+        if not any(column is other for other in unsourced):
+            continue
+        if by_label:
+            source = labels.get(column.header)
+            column.accessor = source.accessor if source is not None else KeyAccessor(column.header)
+        elif by_position and position < len(own):
+            column.accessor = own[position].accessor
+    return bound
+
+
 def _bind_columns(columns: Sequence[str | Column], items: list[Any], inspectors: list[ItemInspector]) -> list[Column]:
     """Give each column asked for a source: an explicit one, or its name or position (see ingest)."""
     bound: list[Column] = []
@@ -140,7 +179,7 @@ def _bind_columns(columns: Sequence[str | Column], items: list[Any], inspectors:
         if isinstance(spec, str):
             column = Column(header=spec)
         elif not isinstance(spec, Column):
-            raise TypeError(f"columns must be header strings or tableformatter.model.Column objects, not "
+            raise TypeError(f"columns must be header strings or tf.Column objects, not "
                             f"{type(spec).__name__}. The 0.1.x (name, options) tuples work with tf.generate_table().")
         else:
             column = spec.copy()  # with its own style, so adjusting the table never changes the caller's column
@@ -157,7 +196,7 @@ def _bind_columns(columns: Sequence[str | Column], items: list[Any], inspectors:
     by_name = names_match(names, items)
     for position, column in unsourced:
         if by_name and column.header:
-            column.accessor = LabelAccessor(column.header, position)
+            column.accessor = LabelAccessor(column.header, position, tuple(names))
         else:
             column.accessor = IndexAccessor(position)
     _inherit_class_options(bound, items, inspectors)
@@ -221,6 +260,7 @@ def _inherit_class_options(columns: list[Column], items: list[Any], inspectors: 
 def _infer_columns(items: list[Any], inspectors: list[ItemInspector]) -> list[Column]:
     found: dict[Any, Column] = {}  # keyed by accessor, so the first-seen order is kept
     last: list[Column] | None = None
+    unfilled: list[tuple[type, list[Column]]] = []
     for item in items:
         inspector = next((i for i in inspectors if i.matches(item)), None)
         if inspector is None:
@@ -228,10 +268,22 @@ def _infer_columns(items: list[Any], inspectors: list[ItemInspector]) -> list[Co
         columns = inspector.columns(item)
         if columns is last:
             continue  # the same templates as the previous row: nothing new
+        attributes = getattr(item, "__dict__", None)
+        if attributes is not None and not attributes:
+            unfilled.append((type(item), columns))  # an instance with no attributes (yet): decided below
+            continue
         last = columns
         for column in columns:
             if column.accessor not in found:
                 found[column.accessor] = column
+    if unfilled:
+        # Beside instances of its class that do have attributes, an empty one is a blank row, not a text value.
+        filled = {type(item) for item in items if getattr(item, "__dict__", None)}
+        for kind, columns in unfilled:
+            if kind not in filled:
+                for column in columns:
+                    if column.accessor not in found:
+                        found[column.accessor] = column
     return [column.copy() for column in found.values()]
 
 

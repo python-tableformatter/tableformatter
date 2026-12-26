@@ -54,7 +54,10 @@ class FormatCommas:
         return format(number, ',d')
 
 
-_TYPE_FORMATTERS: dict[type, Callable[[Any], str]] = {enum.Enum: lambda member: member.name}
+_TYPE_FORMATTERS: dict[type, Callable[[Any], str]] = {}
+# Built in, and tried last. Tables drawn for 0.1.x-style calls with columns skip these (Table.default_formatters).
+_DEFAULT_FORMATTERS: dict[type, Callable[[Any], str]] = {enum.Enum: lambda member: member.name}
+MAX_NESTING = 32
 _UNSET: Any = object()
 
 
@@ -71,9 +74,11 @@ def unregister_formatter(kind: type) -> None:
     del _TYPE_FORMATTERS[kind]
 
 
-def find_formatter(kind: type, table_formatters: Sequence[Mapping[type, Any]] = ()) -> Callable[[Any], str] | None:
-    """The type formatter for a type: a table's before the global ones, the most specific class first."""
-    for formatters in (*table_formatters, _TYPE_FORMATTERS):
+def find_formatter(kind: type, table_formatters: Sequence[Mapping[type, Any]] = (),
+                   defaults: bool = True) -> Callable[[Any], str] | None:
+    """The type formatter for a type: a table's, then a registered one, then a built-in one (unless `defaults`
+    is False); within each, the most specific class first."""
+    for formatters in (*table_formatters, _TYPE_FORMATTERS, _DEFAULT_FORMATTERS if defaults else None):
         if formatters:
             for klass in kind.__mro__:
                 found = formatters.get(klass)
@@ -118,14 +123,16 @@ class Resolver:
             return value
         formatter = self._by_type.get(kind, _UNSET)
         if formatter is _UNSET:
-            formatter = self._by_type[kind] = find_formatter(kind, self._maps)
+            formatter = self._by_type[kind] = find_formatter(kind, self._maps, self.table.default_formatters)
         if formatter is not None:
             return formatter(value)
         if value is None:
             return ''
         nesting = column.nesting
         if (nesting is Nesting.NESTED or (nesting is None and self.table.nesting_depth > 0)) and is_nestable(value):
-            return self._nested(value)
+            path = self.table.nesting_path
+            if id(value) not in path and len(path) < MAX_NESTING:  # a value inside itself is text the second time
+                return self._nested(value)
         return str(value)
 
     def _nested(self, value: Any) -> Table:
@@ -135,6 +142,8 @@ class Resolver:
         options = table.options if isinstance(table.options, IngestOptions) else IngestOptions()
         nested = _ingest(value, None, options)
         nested.formatters = table.formatters
+        nested.default_formatters = table.default_formatters
+        nested.nesting_path = table.nesting_path | {id(value)}
         nested.nesting_depth = max(table.nesting_depth - 1, 0)
         return nested
 

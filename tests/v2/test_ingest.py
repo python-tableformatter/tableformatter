@@ -80,7 +80,7 @@ def test_string_rows_with_explicit_columns_are_not_split_into_characters():
 
 
 def test_legacy_column_specs_get_a_clear_error():
-    with pytest.raises(TypeError, match=r"tableformatter\.model\.Column"):
+    with pytest.raises(TypeError, match=r"tf\.Column"):
         tf.ingest([(1,)], columns=[("A", {"col.width": 5})])
 
 

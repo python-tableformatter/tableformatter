@@ -22,6 +22,7 @@ from .model import (
     Style,
     Table,
     WrapMode,
+    is_series,
 )
 from .render.base import Renderer
 from .render.builtin import BuiltinRenderer
@@ -77,7 +78,7 @@ class _Attribute:
 
 def _positional(item: Any) -> Any:
     """What 0.1.x enumerated: the entry itself when it can be indexed, else its iteration (e.g. a dict's keys)."""
-    if isinstance(item, Mapping) or not hasattr(type(item), '__getitem__'):
+    if isinstance(item, Mapping) or not hasattr(type(item), '__getitem__') or is_series(item):
         try:
             return tuple(item)
         except TypeError:
@@ -98,6 +99,12 @@ class _Position:
             return MISSING
 
 
+def _has_no_positions(item: Any) -> bool:
+    """An object 0.1.x could not read by position at all: neither indexable nor iterable."""
+    kind = type(item)
+    return not hasattr(kind, '__getitem__') and not hasattr(kind, '__iter__')
+
+
 @dataclass(frozen=True)
 class _NameOrPosition:
     """A plain column name: the key or attribute of that name where a row has one, else the 0.1.x position."""
@@ -108,9 +115,9 @@ class _NameOrPosition:
     def get(self, item: Any) -> Any:
         if isinstance(item, Mapping):
             return item[self.name] if self.name in item else MISSING
-        if not isinstance(item, (str, bytes, tuple, list)) and hasattr(item, self.name):
+        if _has_no_positions(item):
             return AttrAccessor(self.name).get(item)
-        return _Position(self.index).get(item)
+        return _Position(self.index).get(item)  # anything 0.1.x could read by position is still read that way
 
 
 @dataclass(frozen=True)
@@ -272,6 +279,7 @@ def legacy_table(rows: Any,
         _select_by_name(columns, model_columns, items)
 
     table = ingest(items, model_columns)
+    table.default_formatters = False  # 0.1.x drew str() of every value; only guessed tables get the new defaults
     table.show_header = show_header
     table.row_header = row_show_header
     table.style = style
@@ -287,7 +295,8 @@ def _select_by_name(specs: list[Any], columns: list[Column], items: list[Any]) -
     """
     plain = [(position, column) for position, (spec, column) in enumerate(zip(specs, columns, strict=True))
              if isinstance(column.accessor, _Position) and column.header]
-    if plain and names_match([column.header for _, column in plain], items):
+    named = [item for item in items if isinstance(item, Mapping) or _has_no_positions(item)]
+    if plain and names_match([column.header for _, column in plain], named):
         for position, column in plain:
             column.accessor = _NameOrPosition(column.header, position)
 

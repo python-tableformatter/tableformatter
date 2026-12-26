@@ -101,7 +101,10 @@ show("dicts, namedtuples, dataclasses, tuples and plain values together",
 
 # --- a column name that only some rows have.
 show("named columns over mixed rows: missing means blank", [{"x": 1}, Point(3, 4), Circle(5, 6, 1.5)],
-     columns=["y", "radius", "x"])
+     columns=["y", "x", "radius"])
+# A namedtuple is read by name only when every name given is one of its fields. Otherwise the names are taken
+# as labels for its positions, as they are for a plain tuple:
+show("names that are not all fields of a namedtuple label its positions", [Point(3, 4)], columns=["x", "height"])
 
 # --- names that look like methods of the row type stay positional labels.
 show("headers 'count' and 'index' over tuples are just headers", [(1, 2), (3, 4)], columns=["count", "index"])

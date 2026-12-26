@@ -291,11 +291,15 @@ def test_plain_values_fill_the_first_named_column():
     assert values(tf.ingest([1, (2, 3)])) == [[1, tf.MISSING, tf.MISSING], [tf.MISSING, 2, 3]]
 
 
-def test_a_record_is_read_by_name_only_under_named_columns():
-    import collections
+def test_a_record_that_is_not_a_sequence_is_read_by_name_only():
+    import dataclasses
 
-    Point = collections.namedtuple("Point", "x y")
-    t = tf.ingest([{"x": 1}, Point(3, 4)], columns=["y", "radius", "x"])
+    @dataclasses.dataclass
+    class Circle:
+        x: int
+        y: int
+
+    t = tf.ingest([{"x": 1}, Circle(3, 4)], columns=["y", "radius", "x"])
     assert values(t) == [[tf.MISSING, tf.MISSING, 1], [4, tf.MISSING, 3]]
 
 

@@ -76,12 +76,20 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
 
     resolve = Resolver(table).resolve
     raw_cells = []
-    for row in table.rows:
+    whole: set[tuple[int, int]] = set()  # cells holding a drawn table: never wrapped or truncated
+    whole_widths = [0] * column_count
+    for row_index, row in enumerate(table.rows):
         row_lines = []
-        for column in table.columns:
+        for i, column in enumerate(table.columns):
             shown = resolve(column, row.cell(column))
             if type(shown) is not str:
-                shown = nested(shown) if isinstance(shown, Table) else str(shown)
+                if isinstance(shown, Table):
+                    lines = nested(shown).splitlines()
+                    whole.add((row_index, i))
+                    whole_widths[i] = max([whole_widths[i], *map(display_width, lines)])
+                    row_lines.append(lines)
+                    continue
+                shown = str(shown)
             row_lines.append(shown.splitlines())
         raw_cells.append(row_lines)
 
@@ -120,6 +128,8 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
     if sample is not None:
         widths = [max(width, 1) for width in widths]  # a later value needs at least one character to wrap into
 
+    widths = [max(width, inner) for width, inner in zip(widths, whole_widths, strict=True)]  # tables stay whole
+
     # caps[i]: a width every cell of the column must fit, on top of its own maximum (None: no such width).
     caps: list[int | None] = [None] * column_count
     if fixed_widths is not None:
@@ -127,7 +137,9 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
         caps = list(widths)
     elif limit is not None:
         available = limit - frame - 2 * sum(style.padding or 0 for style in column_styles)
-        fitted = fit_widths(widths, [style.min_width or 0 for style in column_styles], available)
+        # A column is not narrowed below a table drawn inside it: wrapping would break the inner lines.
+        floors = [max(style.min_width or 0, whole_widths[i]) for i, style in enumerate(column_styles)]
+        fitted = fit_widths(widths, floors, available)
         caps = [new if new < old else None for new, old in zip(fitted, widths, strict=True)]
         widths = fitted
 
@@ -157,8 +169,8 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
             cap = widths[i] if late else caps[i]  # past the sample, the frozen width is the cap
             if cap is not None and not 0 < line_max <= cap:
                 line_max = cap
-            if line_max <= 0:
-                wrapped_row.append(lines)  # no maximum width: nothing to wrap or measure again
+            if line_max <= 0 or (whole and (row_index, i) in whole):
+                wrapped_row.append(lines)  # no maximum width (or a drawn table): nothing to wrap or measure again
                 continue
             wrapped = []
             for line in lines:

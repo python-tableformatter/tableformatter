@@ -56,7 +56,8 @@ table.flatten(table.columns[1])
 print("--- table.flatten(column) on 'customer'")
 print(table.render())
 
-# --- depth is a bound: below it, values are text. A structure that contains itself cannot run away.
+# --- depth is a bound: below it, values are text. A value that contains itself is drawn as a table once, and
+# as text where it appears inside itself.
 config = {"name": "root", "limits": {"cpu": 4, "memory": {"soft": "1G", "hard": "2G"}}}
 config["self"] = config
 for depth in (0, 1, 2):

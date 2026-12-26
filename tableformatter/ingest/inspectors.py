@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from .. import describe
-from ..model import AttrAccessor, Column, KeyAccessor, PositionAccessor, ScalarAccessor, is_record, is_scalar
+from ..model import AttrAccessor, Column, KeyAccessor, PositionAccessor, ScalarAccessor, is_record, is_scalar, is_series
 
 
 class ItemInspector(Protocol):
@@ -35,12 +35,21 @@ class InspectOptions:
     """Read tableformatter's own annotations (tf.Col, "tableformatter" metadata, @tf.column, __tableformatter__)."""
 
 
+_CACHE_LIMIT = 1024
+
+
 class _Configurable:
     """A built-in inspector: ingest() gives it the options of the call."""
 
     def __init__(self, options: InspectOptions | None = None) -> None:
         self.options = options or InspectOptions()
         self._cache: dict[Any, list[Column]] = {}
+
+    def _remember(self, key: Any, columns: list[Column]) -> list[Column]:
+        if len(self._cache) >= _CACHE_LIMIT:
+            self._cache.clear()  # bounded: data with ever-changing keys must not grow this for ever
+        self._cache[key] = columns
+        return columns
 
     def configure(self, options: InspectOptions) -> Any:
         return self if options == self.options else type(self)(options)
@@ -76,7 +85,7 @@ class MappingInspector(_Configurable):
         except TypeError:  # an unhashable key cannot happen in a dict, but a Mapping may do anything
             return [_key_column(key) for key in item]
         if found is None:
-            found = self._cache[keys] = [_key_column(key) for key in keys]
+            found = self._remember(keys, [_key_column(key) for key in keys])
         return found
 
 
@@ -137,10 +146,25 @@ class ObjectInspector(_Configurable):
         kind = type(item)
         attributes = tuple(getattr(item, "__dict__", ()))
         key = (kind, attributes)
-        found = self._cache.get(key)
-        if found is None:
-            options = self.options
+        options = self.options
+        try:
+            found = self._cache.get(key)
+        except TypeError:  # a class that cannot be hashed
             info = describe.class_info(kind, options.standard_signals, options.annotations, options.properties,
                                        attributes)
-            found = self._cache[key] = [*info.fields, *info.properties]
+            return [*info.fields, *info.properties]
+        if found is None:
+            info = describe.class_info(kind, options.standard_signals, options.annotations, options.properties,
+                                       attributes)
+            found = self._remember(key, [*info.fields, *info.properties])
         return found
+
+
+class SeriesInspector:
+    """A pandas Series as a row (one row of DataFrame.iterrows(), say): its index labels are the columns."""
+
+    def matches(self, item: Any) -> bool:
+        return is_series(item)
+
+    def columns(self, item: Any) -> list[Column]:
+        return [Column(str(label), accessor=KeyAccessor(label)) for label in item.index]
