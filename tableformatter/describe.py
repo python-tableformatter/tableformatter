@@ -29,7 +29,7 @@ class Col:
     """Column options attached to a field: in Annotated[...], in field metadata, or through @tf.column.
 
     Every option is optional; one left as None is decided by the next source down (standard metadata, then
-    guessing). `align` is the cells' horizontal alignment and `header_align` the header's.
+    guessing). `align` is the horizontal alignment of the cells, and of the header unless `header_align` is given.
     """
 
     def __init__(self,
@@ -111,27 +111,25 @@ class ClassInfo:
     declared: bool
     """The class declares its fields (dataclass, attrs, pydantic, NamedTuple, slots), so instances are not searched."""
     fields: list[Column]
-    """Columns for declared fields, __match_args__ and class annotations, already ordered and filtered."""
+    """Columns for declared fields, __match_args__, class annotations and instance attributes, in order."""
     properties: list[Column]
     """Columns for properties and marked methods."""
-    names: frozenset[str]
-    """Every name the class accounts for, shown or hidden."""
-    include: tuple[str, ...] | None
-    excluded: frozenset[str]
     row_color: Any = None
     """A text colour for rows of this class: a string, or a callable taking the row item."""
 
-    def allows(self, name: str) -> bool:
-        """May an attribute found on an instance (not declared by the class) be a column?"""
-        if name in self.names or name in self.excluded:
-            return False
-        return self.include is None or name in self.include
-
 
 @functools.cache
-def class_info(cls: type, standard: bool = True, annotations: bool = True, properties: bool = True) -> ClassInfo:
-    """What a class says about its columns. Cached per class and options; columns are templates to copy."""
+def class_info(cls: type, standard: bool = True, annotations: bool = True, properties: bool = True,
+               instance_names: tuple[str, ...] = ()) -> ClassInfo:
+    """What a class says about its columns. Cached per class and options; columns are templates to copy.
+
+    instance_names are the attributes found on one instance: for a class that does not declare its fields, the
+    public ones the class did not mention follow the fields it did.
+    """
     declared, fields = _declared_fields(cls, standard)
+    if not declared:
+        mentioned = {field.name for field in fields}
+        fields += [_Field(name) for name in instance_names if not name.startswith("_") and name not in mentioned]
     protocol = getattr(cls, "__tableformatter__", None) if annotations else None
     protocol = protocol if isinstance(protocol, Mapping) else {}
 
@@ -161,9 +159,6 @@ def class_info(cls: type, standard: bool = True, annotations: bool = True, prope
     return ClassInfo(declared=declared,
                      fields=[_column(field) for field in shown_fields],
                      properties=[_column(member) for member in shown_members],
-                     names=frozenset(known | {member.name for member in members}),
-                     include=tuple(include) if include is not None else None,
-                     excluded=excluded,
                      row_color=row.get("text_color") if isinstance(row, Mapping) else None)
 
 
@@ -288,7 +283,7 @@ def _column(field: _Field) -> Column:
     accessor = NameAccessor(field.name) if field.call else AttrAccessor(field.name)
     return Column(col.header if col.header is not None else field.name, accessor=accessor,
                   formatter=col.formatter, width=col.width, min_width=col.min_width, wrap_mode=col.wrap_mode,
-                  cell_halign=col.align, header_halign=col.header_align, nesting=col.nesting,
+                  cell_halign=col.align, header_halign=col.header_align or col.align, nesting=col.nesting,
                   description=col.description)
 
 

@@ -139,8 +139,8 @@ class ObjectInspector(_Configurable):
         key = (kind, attributes)
         found = self._cache.get(key)
         if found is None:
-            info = self._info(kind)
-            own = [Column(name, accessor=AttrAccessor(name)) for name in attributes
-                   if not name.startswith("_") and info.allows(name)] if not info.declared else []
-            found = self._cache[key] = [*info.fields, *own, *info.properties]
+            options = self.options
+            info = describe.class_info(kind, options.standard_signals, options.annotations, options.properties,
+                                       attributes)
+            found = self._cache[key] = [*info.fields, *info.properties]
         return found
