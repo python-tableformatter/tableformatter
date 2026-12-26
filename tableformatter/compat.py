@@ -129,7 +129,7 @@ def column_from_spec(spec: Any, position: int, *, use_attribs: bool) -> Column:
         accessor = _Position(position)
 
     formatter = options.get(COL_OPT_FIELD_FORMATTER)
-    return Column(header, accessor, formatter if callable(formatter) else None, style)
+    return Column(header, accessor=accessor, formatter=formatter if callable(formatter) else None, style=style)
 
 
 def legacy_table(rows: Any,

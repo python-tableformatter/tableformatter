@@ -24,7 +24,7 @@ class SequenceInspector:
         return isinstance(item, Sequence) and not isinstance(item, (str, bytes))
 
     def columns(self, item: Any) -> list[Column]:
-        return [Column(None, IndexAccessor(i)) for i in range(len(item))]
+        return [Column(None, accessor=IndexAccessor(i)) for i in range(len(item))]
 
 
 class NumpyRowInspector:
@@ -35,4 +35,4 @@ class NumpyRowInspector:
         return numpy is not None and isinstance(item, numpy.ndarray) and item.ndim == 1 and item.dtype.names is None
 
     def columns(self, item: Any) -> list[Column]:
-        return [Column(None, IndexAccessor(i)) for i in range(len(item))]
+        return [Column(None, accessor=IndexAccessor(i)) for i in range(len(item))]

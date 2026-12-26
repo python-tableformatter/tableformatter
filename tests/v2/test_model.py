@@ -40,7 +40,7 @@ def test_style_merge_later_non_none_wins():
 def _table():
     a, b = Column("A", style=Style(cell_halign=ColumnAlignment.AlignRight)), Column("B")
     cols = [a, b]
-    rows = [Row(item=None, cells={a: Cell(1), b: Cell(2, style=Style(cell_halign=ColumnAlignment.AlignCenter))},
+    rows = [Row.of(None, {a: Cell(1), b: Cell(2, style=Style(cell_halign=ColumnAlignment.AlignCenter))},
                 style=Style(text_color="X"))]
     return Table(columns=cols, rows=rows, style=Style(padding=3))
 
@@ -72,8 +72,8 @@ def test_columns_do_not_share_style_instances():
 
 
 def test_row_cell_derives_missing_cells_from_the_column_accessor():
-    a, b, c = Column("A", IndexAccessor(0)), Column("B", IndexAccessor(1)), Column("C")
-    row = Row(item=("x", "y"), cells={a: Cell("kept")})
+    a, b, c = Column("A", accessor=IndexAccessor(0)), Column("B", accessor=IndexAccessor(1)), Column("C")
+    row = Row.of(("x", "y"), {a: Cell("kept")})
     assert row.cell(a).value == "kept"
     assert row.cell(b).value == "y"
     assert row.cell(b) is row.cell(b)  # derived once, then kept

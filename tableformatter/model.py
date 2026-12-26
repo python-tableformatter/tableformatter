@@ -4,6 +4,7 @@ A Table holds raw values plus display options. It produces no strings itself: a 
 """
 from __future__ import annotations
 
+import copy
 import enum
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -175,28 +176,72 @@ DEFAULT_STYLE: Final = Style(
 )
 
 
-@dataclass(eq=False)
 class Column:
-    """A column: its header, how to get its value from a row item, and how to show it."""
+    """A column: its header, how to get its value from a row item, and how to show it.
 
-    header: str | None = None
-    """None means the column has no meaningful header (for example a tuple position)."""
-    accessor: Accessor | None = None
-    formatter: Callable[[Any], str] | None = None
-    style: Style = field(default_factory=Style)
+    The positional arguments are those of the 0.1.x tf.Column(). Display options given here are stored in
+    `style`; `attrib` and `obj_formatter` say where the value comes from and are turned into an accessor when
+    the column is bound to data, unless `accessor` is given.
+    """
+
+    def __init__(self,
+                 header: str | None = None,
+                 width: int | None = None,
+                 attrib: str | None = None,
+                 wrap_mode: WrapMode | None = None,
+                 wrap_prefix: str | None = None,
+                 cell_padding: int | None = None,
+                 header_halign: ColumnAlignment | None = None,
+                 header_valign: ColumnAlignment | None = None,
+                 cell_halign: ColumnAlignment | None = None,
+                 cell_valign: ColumnAlignment | None = None,
+                 formatter: Callable[[Any], str] | None = None,
+                 obj_formatter: Callable[[Any], Any] | None = None,
+                 *,
+                 accessor: Accessor | None = None,
+                 style: Style | None = None,
+                 min_width: int | None = None) -> None:
+        self.header = header
+        """None means the column has no meaningful header (for example a tuple position)."""
+        self.accessor = accessor
+        self.formatter = formatter
+        """Receives the cell value and returns its text."""
+        self.attrib = attrib
+        """Name of the key or attribute the value comes from."""
+        self.obj_formatter = obj_formatter
+        """Receives the whole row item and returns the value."""
+        self.style = style if style is not None else Style()
+        given = {"max_width": width, "min_width": min_width, "padding": cell_padding, "wrap_mode": wrap_mode,
+                 "wrap_prefix": wrap_prefix, "header_halign": header_halign, "header_valign": header_valign,
+                 "cell_halign": cell_halign, "cell_valign": cell_valign}
+        for name, value in given.items():
+            if value is not None:
+                setattr(self.style, name, value)
+
+    def copy(self) -> Column:
+        """A copy with its own style, so changing one never changes the other."""
+        duplicate = copy.copy(self)
+        duplicate.style = copy.copy(self.style)
+        return duplicate
+
+    def __repr__(self) -> str:
+        return f"Column({self.header!r}, accessor={self.accessor!r})"
 
 
 class Cell:
-    """One value plus optional per-cell display overrides.
+    """One value plus optional per-cell overrides: a style and a formatter.
 
     The style is created only when first used: most cells never have one, and a table can have millions of cells.
     """
 
-    __slots__ = ("_style", "value")
+    __slots__ = ("_style", "formatter", "value")
 
-    def __init__(self, value: Any = MISSING, style: Style | None = None) -> None:
+    def __init__(self, value: Any = MISSING, style: Style | None = None,
+                 formatter: Callable[[Any], str] | None = None) -> None:
         self.value = value
         self._style = style
+        self.formatter = formatter
+        """Formats this cell instead of the column's formatter (set on the cells of a transposed table)."""
 
     @property
     def style(self) -> Style:
@@ -216,13 +261,33 @@ class Cell:
         return f"Cell({self.value!r}, style={self._style!r})"
 
 
-@dataclass(eq=False)
 class Row:
-    item: Any
-    """The original row item the cells were taken from."""
-    cells: dict[Column, Cell] = field(default_factory=dict)
-    """Cells keyed by their Column object, so dropping, reordering or adding columns keeps values in place."""
-    style: Style = field(default_factory=Style)
+    """A row: the original item, its cells, and display options.
+
+    Row(1, 2, 3, text_color=...) is the 0.1.x way to give one row of data its own options; several values make
+    a tuple item, a single value is the item itself. Use Row.of(item) to wrap an item directly.
+    """
+
+    def __init__(self, *values: Any, text_color: str | None = None, style: Style | None = None) -> None:
+        self.values = values
+        """The values as given to the constructor."""
+        self.item: Any = values[0] if len(values) == 1 else values
+        """The original row item the cells are taken from."""
+        self.cells: dict[Column, Cell] = {}
+        """Cells keyed by their Column object, so dropping, reordering or adding columns keeps values in place."""
+        self.style = style if style is not None else Style()
+        if text_color is not None:
+            self.style.text_color = text_color
+
+    @classmethod
+    def of(cls, item: Any, cells: dict[Column, Cell] | None = None, style: Style | None = None) -> Row:
+        """A row for one item, whatever its type."""
+        row = cls.__new__(cls)
+        row.values = (item,)
+        row.item = item
+        row.cells = cells if cells is not None else {}
+        row.style = style if style is not None else Style()
+        return row
 
     def cell(self, column: Column) -> Cell:
         """This row's cell for a column. A column added after ingest gets its value from its accessor."""
@@ -231,6 +296,9 @@ class Row:
             value = column.accessor.get(self.item) if column.accessor is not None else MISSING
             found = self.cells[column] = Cell(value)
         return found
+
+    def __repr__(self) -> str:
+        return f"Row({self.item!r})"
 
 
 @dataclass(eq=False)
@@ -258,6 +326,48 @@ class Table:
         if row_index is None:
             return resolved
         return cell_style(resolved, self.rows[row_index], column)
+
+    def transpose(self) -> Table:
+        """A new table in which the columns are shown as rows and the rows as columns.
+
+        Options travel with the data they were set on. Each original column becomes a row carrying that column's
+        style and formatter; each original row becomes a column carrying that row's style. With a visible
+        header, the headers become a first column drawn as a header column. If this table has `row_header`, its
+        first column becomes the header row of the result. This table is not changed.
+        """
+        from .formatting import cell_text  # formatting imports this module
+
+        header_visible = self.header_visible()
+        sources = list(self.columns)
+        heading_source = sources.pop(0) if self.row_header and sources else None
+
+        new_columns: list[Column] = []
+        header_column = None
+        if header_visible:
+            corner = heading_source.header if heading_source is not None else None
+            header_column = Column(corner)
+            new_columns.append(header_column)
+        data_columns = []
+        for row in self.rows:
+            heading = cell_text(heading_source, row.cell(heading_source)) if heading_source is not None else None
+            column = Column(heading, style=copy.copy(row.style))
+            data_columns.append(column)
+            new_columns.append(column)
+
+        new_rows = []
+        for source in sources:
+            cells: dict[Column, Cell] = {}
+            if header_column is not None:
+                pinned = Style(cell_halign=ColumnAlignment.AlignRight, cell_valign=ColumnAlignment.AlignTop)
+                cells[header_column] = Cell(source.header or '', pinned, formatter=_header_text)
+            for row, column in zip(self.rows, data_columns, strict=True):
+                original = row.cell(source)
+                style = copy.copy(original._style) if original.has_style() else None
+                cells[column] = Cell(original.value, style, original.formatter or source.formatter)
+            new_rows.append(Row.of(source, cells, copy.copy(source.style)))
+
+        return Table(columns=new_columns, rows=new_rows, style=copy.copy(self.style),
+                     show_header=heading_source is not None, row_header=header_visible)
 
     def render(self, renderer: Renderer | None = None) -> str:
         if renderer is None:
@@ -303,3 +413,8 @@ def row_cell_styles(column_styles: list[Style], row: Row, columns: list[Column],
         cell = row.cell(column)
         styles.append(Style.merge(style, cell.style) if cell.has_style() else style)
     return styles
+
+
+def _header_text(value: Any) -> str:
+    """Formatter for the header cells of a transposed table: the header text as it is."""
+    return value

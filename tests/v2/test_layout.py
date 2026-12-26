@@ -46,6 +46,6 @@ def test_hidden_header_not_measured():
 def test_row_without_a_cell_for_a_column_is_blank():
     from tableformatter.model import Row, Table
     a, b = Column("A"), Column("B")
-    t = Table(columns=[a, b], rows=[Row(item=None, cells={a: Cell("x")})])
+    t = Table(columns=[a, b], rows=[Row.of(None, {a: Cell("x")})])
     lay = compute_layout(t, show_header=True)
     assert lay.cells == [[["x"], []]]

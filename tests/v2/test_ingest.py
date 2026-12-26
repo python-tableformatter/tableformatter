@@ -100,14 +100,14 @@ class _Named:
 
 
 def test_handler_can_supply_columns():
-    named = _Named([Column("one", IndexAccessor(0)), Column("two", IndexAccessor(1))])
+    named = _Named([Column("one", accessor=IndexAccessor(0)), Column("two", accessor=IndexAccessor(1))])
     t = tf.ingest(frozenset(), handlers=[named])
     assert [c.header for c in t.columns] == ["one", "two"]
     assert values(t) == [[1, 2]] and t.header_visible() is True
 
 
 def test_explicit_columns_override_handler_columns():
-    t = tf.ingest(frozenset(), ["A", "B"], handlers=[_Named([Column("one", IndexAccessor(0))])])
+    t = tf.ingest(frozenset(), ["A", "B"], handlers=[_Named([Column("one", accessor=IndexAccessor(0))])])
     assert [c.header for c in t.columns] == ["A", "B"] and values(t) == [[1, 2]]
 
 

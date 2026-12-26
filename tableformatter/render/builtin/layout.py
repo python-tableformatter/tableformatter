@@ -36,17 +36,34 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
     raw_cells = [[cell_text(column, row.cell(column)).splitlines() for column in table.columns]
                  for row in table.rows]
 
+    # Resolve every cell's style first: a row or a cell may carry its own width limits.
+    row_merges: dict[tuple, list[Style]] = {}
+    cell_styles = [row_cell_styles(column_styles, row, table.columns, row_merges) for row in table.rows]
+    # When no cell differs from its column, the column's limits are the only ones (the common, fast case).
+    uniform = all(style is column_styles[i] for styles in cell_styles for i, style in enumerate(styles))
+
     widths = [0] * column_count
     if show_header:
         widths = [display_width(column.header or '') for column in table.columns]
-    for row in raw_cells:
-        for i, lines in enumerate(row):
-            if lines:
-                widths[i] = max(widths[i], *map(display_width, lines))
-    for i, style in enumerate(column_styles):
-        if 0 < max_widths[i] < widths[i]:
-            widths[i] = max_widths[i]
-        widths[i] = max(widths[i], style.min_width or 0)
+    if uniform:
+        for row_lines in raw_cells:
+            for i, lines in enumerate(row_lines):
+                if lines:
+                    widths[i] = max(widths[i], *map(display_width, lines))
+        for i, style in enumerate(column_styles):
+            if 0 < max_widths[i] < widths[i]:
+                widths[i] = max_widths[i]
+            widths[i] = max(widths[i], style.min_width or 0)
+    else:
+        # The header obeys the column's limit; each cell obeys its own.
+        widths = [min(width, max_widths[i]) if max_widths[i] > 0 else width for i, width in enumerate(widths)]
+        for row_lines, styles in zip(raw_cells, cell_styles, strict=True):
+            for i, lines in enumerate(row_lines):
+                style = styles[i]
+                natural = max(map(display_width, lines)) if lines else 0
+                limit = style.max_width or 0
+                widths[i] = max(widths[i], min(natural, limit) if limit > 0 else natural, style.min_width or 0)
+        widths = [max(width, style.min_width or 0) for width, style in zip(widths, column_styles, strict=True)]
 
     header = None
     header_height = 0
@@ -59,18 +76,14 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
 
     cells = []
     row_heights = []
-    cell_styles = []
-    row_merges: dict[tuple, list[Style]] = {}
-    for row, row_lines in zip(table.rows, raw_cells, strict=True):
+    for row_lines, styles in zip(raw_cells, cell_styles, strict=True):
         wrapped_row = []
-        styles = row_cell_styles(column_styles, row, table.columns, row_merges)
-        cell_styles.append(styles)
         for i, lines in enumerate(row_lines):
-            line_max = max_widths[i]
+            style = styles[i]
+            line_max = max_widths[i] if uniform else style.max_width or 0
             if line_max <= 0:
                 wrapped_row.append(lines)  # no maximum width: nothing to wrap or measure again
                 continue
-            style = styles[i]
             wrapped = []
             for line in lines:
                 wrapped.extend(_fit_line(line, line_max, style.wrap_mode, style.wrap_prefix or ''))

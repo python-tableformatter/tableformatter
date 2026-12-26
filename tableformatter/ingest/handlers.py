@@ -49,7 +49,7 @@ class DictOfColumnsHandler:
         return len({len(value) for value in values}) <= 1
 
     def extract(self, data: Any) -> Extracted:
-        columns = [Column(str(key), IndexAccessor(i)) for i, key in enumerate(data)]
+        columns = [Column(str(key), accessor=IndexAccessor(i)) for i, key in enumerate(data)]
         return Extracted(list(zip(*data.values(), strict=True)), columns)
 
 
@@ -61,7 +61,7 @@ class DataFrameHandler:
         return pandas is not None and isinstance(data, pandas.DataFrame)
 
     def extract(self, data: Any) -> Extracted:
-        columns = [Column(str(label), IndexAccessor(i)) for i, label in enumerate(data.columns)]
+        columns = [Column(str(label), accessor=IndexAccessor(i)) for i, label in enumerate(data.columns)]
         return Extracted(list(data.itertuples(index=False, name=None)), columns)
 
 
@@ -73,5 +73,5 @@ class StructuredArrayHandler:
         return numpy is not None and isinstance(data, numpy.ndarray) and data.dtype.names is not None
 
     def extract(self, data: Any) -> Extracted:
-        columns = [Column(name, IndexAccessor(i)) for i, name in enumerate(data.dtype.names)]
+        columns = [Column(name, accessor=IndexAccessor(i)) for i, name in enumerate(data.dtype.names)]
         return Extracted(list(data), columns)

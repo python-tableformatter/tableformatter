@@ -1,7 +1,6 @@
 """Turn input data into a Table."""
 from __future__ import annotations
 
-import dataclasses
 from collections.abc import Sequence
 from typing import Any
 
@@ -46,7 +45,7 @@ def ingest(data: Any,
     else:
         table_columns = _infer_columns(items, [*inspectors, *registry.INSPECTORS])
 
-    rows = [Row(item, {col: Cell(_accessor(col).get(item)) for col in table_columns}) for item in items]
+    rows = [Row.of(item, {col: Cell(_accessor(col).get(item)) for col in table_columns}) for item in items]
     return Table(columns=table_columns, rows=rows)
 
 
@@ -59,8 +58,7 @@ def _bind_columns(columns: Sequence[str | Column]) -> list[Column]:
             raise TypeError(f"columns must be header strings or tableformatter.model.Column objects, not "
                             f"{type(spec).__name__}. The 0.1.x tf.Column() specs work with tf.generate_table().")
         else:
-            # Copy the style too, so adjusting the table never changes the caller's column.
-            column = dataclasses.replace(spec, style=dataclasses.replace(spec.style))
+            column = spec.copy()  # with its own style, so adjusting the table never changes the caller's column
         if column.accessor is None:
             column.accessor = IndexAccessor(position)
         bound.append(column)
