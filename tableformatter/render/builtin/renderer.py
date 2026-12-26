@@ -5,6 +5,7 @@ The drawing is ported from the 0.1.x TableFormatter.generate_table so that outpu
 from __future__ import annotations
 
 import copy
+import dataclasses
 import shutil
 from collections.abc import Iterable, Iterator
 
@@ -84,7 +85,12 @@ class BuiltinRenderer:
 
     def _nested(self, table: Table) -> str:
         """A table that sits inside a cell: drawn with inner lines only."""
-        lines = BuiltinRenderer(grid=InnerGrid(), palette=self.palette).render(table).splitlines()
+        palette = self.palette if self.palette is not None else TableColors.palette()
+        reset, bg_reset = palette.reset, palette.bg_reset
+        if bg_reset and reset.endswith(bg_reset) and len(reset) > len(bg_reset):
+            # The heading's reset must not end the background of the row this table sits in.
+            palette = dataclasses.replace(palette, reset=reset[:-len(bg_reset)])
+        lines = BuiltinRenderer(grid=InnerGrid(), palette=palette).render(table).splitlines()
         if table.columns and min(table.resolve_style(0).padding or 0, table.resolve_style(-1).padding or 0) >= 1:
             lines = [line[1:-1] for line in lines]  # the outer cell already pads the edges
         return '\n'.join(lines)

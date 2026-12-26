@@ -57,7 +57,7 @@ source = "vcs"
 packages = ["tableformatter"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/tackdown", "/.superpowers", "/.github", "/tf.png", "/docs/superpowers"]
+exclude = ["/tackdown", "/.superpowers", "/.github", "/tf.gif", "/docs/superpowers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

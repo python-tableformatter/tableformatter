@@ -272,6 +272,8 @@ def legacy_table(rows: Any,
         given = entry if isinstance(entry, Row) else None
         if use_attribs:
             item, options = _attribute_entry(given.item if given is not None else entry, row_tagger)
+        elif given is not None and _is_named_row(given):
+            item, options = given.item, _tag(row_tagger, given.item)  # tf.Row(a_dict): the dict is the row
         else:
             item, options = _positional_entry(given.values if given is not None else entry, len(columns), row_tagger)
         row_style = copy.copy(given.style) if given is not None else Style()
@@ -293,17 +295,31 @@ def legacy_table(rows: Any,
     return table.transpose() if transpose else table
 
 
+def _is_named_row(row: Row) -> bool:
+    """Does this tf.Row wrap one dict or object, to be read by key or attribute rather than as a row of one value?"""
+    if len(row.values) != 1:
+        return False
+    item = row.values[0]
+    return isinstance(item, Mapping) or (_has_no_positions(item) and not is_scalar(item))
+
+
 def _select_by_name(specs: list[Any], columns: list[Column], items: list[Any]) -> None:
     """Plain column names select the key or attribute of that name on dict and object rows (new in 2.0).
 
-    Only when at least one name matches such a row; otherwise names stay positional labels, as in 0.1.x.
+    So does a column that names an attribute, beside columns that do not. Only when at least one name matches
+    such a row; otherwise the columns stay positional, as in 0.1.x.
     """
-    plain = [(position, column) for position, (spec, column) in enumerate(zip(specs, columns, strict=True))
-             if isinstance(column.accessor, _Position) and column.header]
-    named = [item for item in items if isinstance(item, Mapping) or _has_no_positions(item)]
-    if plain and names_match([column.header for _, column in plain], named):
-        for position, column in plain:
-            column.accessor = _NameOrPosition(column.header, position)
+    named = []
+    for position, (spec, column) in enumerate(zip(specs, columns, strict=True)):
+        if isinstance(column.accessor, _Position):
+            options = _split_spec(spec)[1]
+            name = options[COL_OPT_ATTRIB_NAME] if _names_attribute(options) else column.header
+            if name:
+                named.append((position, column, name))
+    rows = [item for item in items if isinstance(item, Mapping) or _has_no_positions(item)]
+    if named and names_match([name for _, _, name in named], rows):
+        for position, column, name in named:
+            column.accessor = _NameOrPosition(name, position)
 
 
 def _tag(row_tagger: Callable[[Any], dict | None] | None, row_object: Any) -> dict:

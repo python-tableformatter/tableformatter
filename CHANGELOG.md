@@ -40,6 +40,9 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
     * A dict of dicts or objects is drawn one row per key, the key as a header column
     * A list of objects that are not iterable is read by attributes and properties (0.1.x raised an error)
     * A list of plain values under one column name fills that column (0.1.x raised an error)
+    * In `generate_table()`, a column with `attrib=` beside plain column names reads dict and object rows by
+      that name, and a `tf.Row` wrapping one dict or object is read by name too (0.1.x showed the dict's keys,
+      or its text, as values)
     * A numpy array of three or more dimensions has a row per first index and an array in each cell
     * A pandas DataFrame keeps each column's own type (0.1.x showed the integers of a mixed frame as `1.0`)
     * An Enum value shows its name (`RED`, not `Color.RED`) in guessed tables and in `tf.ingest()`. Calls to

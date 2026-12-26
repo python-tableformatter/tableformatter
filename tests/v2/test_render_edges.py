@@ -44,6 +44,9 @@ def _within(seconds, func):
     """Run func, failing instead of hanging if it takes longer than `seconds`."""
     import signal
 
+    if not hasattr(signal, "SIGALRM"):  # Windows: no alarm, so no protection against a hang
+        return func()
+
     def timeout(*_):
         raise TimeoutError(f"took longer than {seconds}s")
 

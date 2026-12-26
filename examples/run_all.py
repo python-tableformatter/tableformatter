@@ -23,7 +23,7 @@ def examples():
 def run(path, cwd=None):
     """What the example prints when its output is not a terminal, 80 columns wide."""
     result = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, encoding="utf-8", cwd=cwd,
-                            env={**os.environ, "COLUMNS": "80", "PYTHONIOENCODING": "utf-8"})
+                            env={**os.environ, "COLUMNS": "80", "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
     if result.returncode != 0:
         raise RuntimeError(f"{path.name} failed:\n{result.stderr}")
     return result.stdout

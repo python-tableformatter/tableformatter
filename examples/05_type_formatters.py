@@ -22,9 +22,9 @@ class Level(enum.Enum):
 
 events = [
     {"when": datetime.datetime(2026, 12, 24, 23, 59, 30), "level": Level.LOW, "cost": decimal.Decimal("1234.5"),
-     "ok": True, "log": pathlib.Path("/var/log/app/first.log"), "note": None},
+     "ok": True, "log": pathlib.PurePosixPath("/var/log/app/first.log"), "note": None},
     {"when": datetime.datetime(2026, 12, 25, 8, 5, 0), "level": Level.HIGH, "cost": decimal.Decimal("0.125"),
-     "ok": False, "log": pathlib.Path("/var/log/app/second.log"), "note": "retry"},
+     "ok": False, "log": pathlib.PurePosixPath("/var/log/app/second.log"), "note": "retry"},
 ]
 
 print("--- no formatters: str() of every value (an Enum shows its name; None is blank)")

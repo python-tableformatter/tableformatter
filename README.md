@@ -22,7 +22,7 @@ print(tf.generate_table(people, grid_style=tf.FancyGrid()))
 ╚═══════╧═════╧══════╝
 ```
 
-[![Screenshot](tf.png)](https://github.com/python-tableformatter/tableformatter/blob/master/tf.png)
+[![tableformatter in seven short examples](tf.gif)](examples)
 
 ## Main features
 - **Guessing.** Most container shapes and most kinds of object become a table with one call.

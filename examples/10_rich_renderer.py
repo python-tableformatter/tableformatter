@@ -49,7 +49,7 @@ print("--- formatters, right alignment, a nested table, a red row; box=rich.box.
 print(table.render(tf.RichRenderer(box=rich.box.ROUNDED, color=True)))
 
 # --- to_rich() gives the rich.table.Table itself, for your own Console, with any Rich options.
-console = Console(width=60, force_terminal=False)
+console = Console(width=60, force_terminal=False, legacy_windows=False)  # the same lines on every system
 console.print(tf.to_rich(table, title="People", caption="drawn by your own Console", box=rich.box.SIMPLE_HEAVY))
 
 # --- width: the renderer's, else the table's max_table_width.
