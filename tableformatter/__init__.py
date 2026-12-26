@@ -72,4 +72,8 @@ def __getattr__(name: str):
     # DEFAULT_GRID is rebound by set_default_grid(), so it is looked up on every access.
     if name == "DEFAULT_GRID":
         return grids.get_default_grid()
+    if name in ("RichRenderer", "to_rich"):  # looked up only when asked for: Rich is an optional dependency
+        from .render import rich as rich_renderer
+
+        return getattr(rich_renderer, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

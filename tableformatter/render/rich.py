@@ -1,0 +1,122 @@
+"""Draw tables with Rich (https://github.com/Textualize/rich) instead of the built-in renderer.
+
+Rich is optional: install it with `pip install tableformatter[rich]`. This module imports Rich, so import it
+only when you want it:
+
+    from tableformatter.render.rich import RichRenderer, to_rich
+
+    print(table.render(RichRenderer()))          # a string
+    console.print(to_rich(table))                # a rich.table.Table, through your own Console
+
+What carries over from the table model: headers, horizontal and vertical alignment, maximum and minimum
+widths, wrapping versus truncating, padding, row and cell text colours, ANSI colours inside cell text, nested
+tables (as Rich tables), the row-header column (bold), a maximum table width, and every formatter. Values with a
+__rich__ or __rich_repr__ method are handed to Rich as they are when no formatter applies to them.
+
+What does not, because Rich has no equivalent: the built-in grid styles and custom Grid classes (use Rich's
+`box` instead), the wrap indent prefix, truncating at the front or in the middle (the end is truncated), and
+`sample` (Rich measures every row).
+"""
+from __future__ import annotations
+
+import io
+from typing import Any
+
+from ..formatting import Resolver, find_formatter
+from ..model import MISSING, ColumnAlignment, Style, Table, WrapMode, row_cell_styles
+
+try:
+    import rich.box
+    import rich.console
+    import rich.pretty
+    import rich.table
+    import rich.text
+except ImportError as error:  # pragma: no cover - exercised only without Rich
+    raise ImportError("tableformatter.render.rich needs the Rich library: pip install tableformatter[rich]") from error
+
+_JUSTIFY = {ColumnAlignment.AlignLeft: "left", ColumnAlignment.AlignCenter: "center",
+            ColumnAlignment.AlignRight: "right"}
+_VERTICAL = {ColumnAlignment.AlignTop: "top", ColumnAlignment.AlignCenter: "middle",
+             ColumnAlignment.AlignBottom: "bottom"}
+_TRUNCATING = {WrapMode.TRUNCATE_END: "ellipsis", WrapMode.TRUNCATE_FRONT: "ellipsis",
+               WrapMode.TRUNCATE_MIDDLE: "ellipsis", WrapMode.TRUNCATE_HARD: "crop"}
+
+
+def to_rich(table: Table, *, box: rich.box.Box | None = None, **options: Any) -> rich.table.Table:
+    """A rich.table.Table showing this table. Extra keyword arguments go to rich.table.Table (title, caption...)."""
+    if box is not None:
+        options["box"] = box
+    options.setdefault("show_header", table.header_visible())
+    if table.max_table_width is not None:
+        options.setdefault("width", None)
+    styles = [table.resolve_style(i) for i in range(len(table.columns))]
+    if styles:
+        options.setdefault("padding", (0, max(style.padding or 0 for style in styles)))
+    drawn = rich.table.Table(**options)
+
+    for index, (column, style) in enumerate(zip(table.columns, styles, strict=True)):
+        truncating = _TRUNCATING.get(style.wrap_mode)
+        drawn.add_column(
+            rich.text.Text.from_ansi(column.header or "", justify=_JUSTIFY.get(style.header_halign, "left")),
+            justify=_JUSTIFY.get(style.cell_halign, "left"),
+            vertical=_VERTICAL.get(style.cell_valign, "top"),
+            overflow=truncating or "fold",
+            no_wrap=truncating is not None,
+            max_width=style.max_width or None,
+            min_width=style.min_width or None,
+            style="bold" if index == 0 and table.row_header else None,
+        )
+
+    resolver = Resolver(table)
+    maps = (table.formatters,) if table.formatters else ()
+    merges: dict[tuple, list[Style]] = {}
+    for row in table.rows:
+        cell_styles = row_cell_styles(styles, row, table.columns, merges)
+        cells = [_cell(resolver, maps, column, row.cell(column), cell_style, column_style)
+                 for column, cell_style, column_style in zip(table.columns, cell_styles, styles, strict=True)]
+        drawn.add_row(*cells)
+    return drawn
+
+
+def _cell(resolver: Resolver, maps: tuple, column: Any, cell: Any, style: Style, column_style: Style) -> Any:
+    value = cell.value
+    if value is not MISSING and value is not None and cell.formatter is None and column.formatter is None \
+            and find_formatter(type(value), maps) is None:
+        if hasattr(value, "__rich__") or hasattr(value, "__rich_console__"):
+            return value
+        if hasattr(value, "__rich_repr__"):
+            return rich.pretty.Pretty(value)
+    shown = resolver.resolve(column, cell)
+    if isinstance(shown, Table):
+        return to_rich(shown, box=rich.box.SIMPLE_HEAD, show_edge=False)
+    text = rich.text.Text.from_ansi((style.text_color or "") + shown)
+    if style.cell_halign is not column_style.cell_halign:
+        text.justify = _JUSTIFY.get(style.cell_halign, "left")
+    return text
+
+
+class RichRenderer:
+    """Renders a Table to a string with Rich.
+
+    :param width: the console width to draw in; the table's max_table_width, else 200, when None
+    :param box: a rich.box style for the lines (rich.box.ROUNDED, rich.box.SIMPLE...)
+    :param color: keep colours and styles as ANSI escape codes in the result (False gives plain text)
+    Other keyword arguments go to rich.table.Table.
+    """
+
+    def __init__(self, *, width: int | None = None, box: rich.box.Box | None = None, color: bool = False,
+                 **table_options: Any) -> None:
+        self.width = width
+        self.box = box
+        self.color = color
+        self.table_options = table_options
+
+    def render(self, table: Table) -> str:
+        if not table.columns:
+            return ""
+        width = self.width or table.max_table_width or 200
+        buffer = io.StringIO()
+        console = rich.console.Console(file=buffer, width=width, force_terminal=self.color,
+                                       color_system="standard" if self.color else None, legacy_windows=False)
+        console.print(to_rich(table, box=self.box, **self.table_options))
+        return buffer.getvalue()
