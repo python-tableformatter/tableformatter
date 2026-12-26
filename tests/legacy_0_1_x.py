@@ -1,17 +1,17 @@
 # coding=utf-8
 """
-0.1.x table formatter, kept until the v2 core replaces it.
+The 0.1.x table formatter, frozen. Test-only: the oracle the differential tests and the speed guard compare with.
 """
 import itertools
 from collections.abc import Collection
 from typing import Callable, Iterable, Optional, Sequence, Tuple, Union
 
-from .colors import TableColors
-from .formatting import FormatBytes, FormatCommas  # noqa: F401  (re-exported)
-from .model import ColumnAlignment, WrapMode
-from .render.builtin import grids
-from .render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, SparseGrid, set_default_grid  # noqa: F401
-from .render.builtin.text import (  # noqa: F401  (old private names, re-exported)
+from tableformatter.colors import TableColors
+from tableformatter.formatting import FormatBytes, FormatCommas  # noqa: F401  (re-exported)
+from tableformatter.model import ColumnAlignment, WrapMode
+from tableformatter.render.builtin import grids
+from tableformatter.render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, SparseGrid, set_default_grid  # noqa: F401
+from tableformatter.render.builtin.text import (  # noqa: F401  (old private names, re-exported)
     ANSI_ESCAPE_RE, ELLIPSIS, TAB_WIDTH,
     TableTextWrapper as _TableTextWrapper,
     ansi_wcswidth as _wcswidth,

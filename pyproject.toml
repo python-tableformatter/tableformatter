@@ -55,7 +55,7 @@ testpaths = ["tests"]
 line-length = 127
 # 0.1.x code and its tests stay as they are until slice 5 replaces them.
 extend-exclude = [
-    "tableformatter/_legacy.py",
+    "tests/legacy_0_1_x.py",
     "examples",
     "tests/test_columns.py",
     "tests/test_data_types.py",

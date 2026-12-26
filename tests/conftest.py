@@ -1,20 +1,18 @@
-"""Differential parity check for slices 3-4.
+"""Differential parity check against the frozen 0.1.x implementation.
 
-While the tests run, every tf.generate_table() call also builds the table through the v2 core
-(compat.legacy_table + BuiltinRenderer) and asserts the result is identical to 0.1.x. Transposed tables are
-skipped until slice 4. Removed in slice 5, when generate_table itself runs on the v2 core.
+While the tests run, every tf.generate_table() call that gives columns is also drawn by 0.1.x (tests/legacy_0_1_x.py)
+and must be identical. Calls without columns are compared too until the 2.0 guessing rules replace the 0.1.x ones.
 """
 import inspect
 from collections.abc import Iterator
 
+import oracle
 import pytest
 
 import tableformatter
-from tableformatter import _legacy
-from tableformatter.compat import legacy_table
-from tableformatter.render.builtin import BuiltinRenderer
+from tableformatter import compat
 
-_SIGNATURE = inspect.signature(_legacy.generate_table)
+_SIGNATURE = inspect.signature(compat.generate_table)
 
 
 def _generate_table_both_ways(*args, **kwargs):
@@ -23,14 +21,14 @@ def _generate_table_both_ways(*args, **kwargs):
     arguments = bound.arguments
     if isinstance(arguments["rows"], Iterator):
         arguments["rows"] = list(arguments["rows"])  # a generator can be read only once
-    expected = _legacy.generate_table(**arguments)
-    if not arguments["transpose"]:
-        table = legacy_table(arguments["rows"], arguments["columns"], row_tagger=arguments["row_tagger"])
-        actual = BuiltinRenderer(grid=arguments["grid_style"]).render(table)
-        assert actual == expected, f"v2 output differs from 0.1.x:\n--- 0.1.x\n{expected}\n--- v2\n{actual}"
-    return expected
+    actual = compat.generate_table(**arguments)
+    if arguments["renderer"] is None:
+        expected = oracle.generate_table(arguments["rows"], arguments["columns"], arguments["grid_style"],
+                                         arguments["transpose"], arguments["row_tagger"])
+        assert actual == expected, f"2.0 output differs from 0.1.x:\n--- 0.1.x\n{expected}\n--- 2.0\n{actual}"
+    return actual
 
 
 @pytest.fixture(autouse=True)
-def _v2_parity(monkeypatch):
+def _parity_with_0_1_x(monkeypatch):
     monkeypatch.setattr(tableformatter, "generate_table", _generate_table_both_ways)

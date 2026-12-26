@@ -43,8 +43,9 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
     uniform = all(style is column_styles[i] for styles in cell_styles for i, style in enumerate(styles))
 
     widths = [0] * column_count
+    header_lines = [(column.header or '').splitlines() or [''] for column in table.columns]
     if show_header:
-        widths = [display_width(column.header or '') for column in table.columns]
+        widths = [max(map(display_width, lines)) for lines in header_lines]
     if uniform:
         for row_lines in raw_cells:
             for i, lines in enumerate(row_lines):
@@ -69,9 +70,11 @@ def compute_layout(table: Table, show_header: bool) -> Layout:
     header_height = 0
     if show_header:
         header = []
-        for i, column in enumerate(table.columns):
-            text = column.header or ''
-            header.append(text_wrap(text, width=max_widths[i]) if display_width(text) > max_widths[i] > 0 else [text])
+        for i, lines in enumerate(header_lines):
+            wrapped = []
+            for text in lines:
+                wrapped.extend(text_wrap(text, width=max_widths[i]) if display_width(text) > max_widths[i] > 0 else [text])
+            header.append(wrapped)
         header_height = max([1, *(len(lines) for lines in header)])
 
     cells = []

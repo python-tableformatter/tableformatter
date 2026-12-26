@@ -91,3 +91,8 @@ def test_row_and_cell_overrides_apply_only_where_set():
     lines = t.render(tf.BuiltinRenderer(grid=tf.SparseGrid())).splitlines()
     assert lines[0] == " a        b "  # only row 0, column B is right-aligned
     assert lines[1] == "  c     d   "  # all of row 1 is centred
+
+
+def test_header_with_a_line_break_is_drawn_on_two_lines():
+    out = tf.BuiltinRenderer(grid=tf.FancyGrid()).render(tf.ingest([(1, 2)], columns=["two\nlines", "B"]))
+    assert out.splitlines()[1:3] == ["║ two   │   ║", "║ lines │ B ║"]

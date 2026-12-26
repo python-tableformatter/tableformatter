@@ -1,11 +1,11 @@
 """Random tables drawn by 0.1.x and by the v2 core (through compat.legacy_table) must be identical."""
 import random
 
+import oracle
 import pytest
 
 import tableformatter as tf
-from tableformatter import _legacy
-from tableformatter.compat import legacy_table
+from tableformatter import compat
 from tableformatter.model import ColumnAlignment, WrapMode
 
 TEXT = ["a", "word", "longer words that wrap", "multi\nline\ntext", "日本語", "tab\there", "", None]
@@ -83,6 +83,8 @@ def _case(rng):
 
     if not use_objects and rng.random() < 0.15:
         columns = None
+        # Without columns 0.1.x counted a tagged row's options as one more column; 2.0 does not.
+        entries = [e.values if isinstance(e, tf.Row) else e for e in entries]
     grid = rng.choice([tf.FancyGrid(), tf.SparseGrid(), tf.AlternatingRowGrid("", "")])
     options = {}
     if columns is not None and not use_objects and rng.random() < 0.5:
@@ -98,19 +100,40 @@ def _check_cases():
     for index in range(CASES):
         entries, columns, grid, options, tagger = _case(rng)
         if options:
-            formatter = _legacy.TableFormatter(columns, grid_style=grid, row_tagger=tagger, **options)
-            expected = formatter.generate_table(entries)
-            options = {**options, "use_attribs": False}  # TableFormatter's default; only generate_table() guesses
+            formatter = oracle.table_formatter(columns, grid_style=grid, row_tagger=tagger, **options)
+            expected = formatter.generate_table([oracle.entry(e) for e in entries])
+            actual = tf.TableFormatter(columns, grid_style=grid, row_tagger=tagger, **options).generate_table(entries)
         else:
-            expected = _legacy.generate_table(entries, columns, grid_style=grid, row_tagger=tagger)
-        table = legacy_table(entries, columns, row_tagger=tagger, **options)
-        actual = tf.BuiltinRenderer(grid=grid).render(table)
-        if not table.columns:
-            # No columns at all (no specs and no data): 0.1.x drew an empty frame, v2 draws nothing on purpose.
+            expected = oracle.generate_table(entries, columns, grid_style=grid, row_tagger=tagger)
+            actual = compat.generate_table(entries, columns, grid_style=grid, row_tagger=tagger)
+        if not compat.legacy_table(entries, columns).columns:
+            # No columns at all (no specs and no data): 0.1.x drew an empty frame, 2.0 draws nothing on purpose.
             assert actual == ""
             continue
         assert actual == expected, (f"case {index}: columns={columns!r} options={options!r} "
-                                    f"grid={type(grid).__name__} tagger={tagger}\n--- 0.1.x\n{expected}\n--- v2\n{actual}")
+                                    f"grid={type(grid).__name__} tagger={tagger}\n--- 0.1.x\n{expected}\n--- 2.0\n{actual}")
+
+
+def test_random_transposed_tables_match_0_1_x():
+    """Transposed tables with no column options or row colours: the cases 0.1.x had no bugs to fix in."""
+    rng = random.Random(4)
+    compared = 0
+    for index in range(150):
+        ncols = rng.randint(1, 5)
+        columns = [f"Header {i}" if rng.random() < 0.7 else "H" for i in range(ncols)]
+        entries = [tuple(rng.choice(TEXT + NUMBERS) for _ in range(ncols)) for _ in range(rng.randint(0, 6))]
+        grid = rng.choice([tf.FancyGrid(), tf.SparseGrid(), tf.AlternatingRowGrid("", "")])
+        options = {"transpose": True, "row_show_header": rng.random() < 0.4}
+        if options["row_show_header"] and isinstance(grid, tf.SparseGrid):
+            continue  # 2.0 lets a grid without a header hide the header row here too
+        actual = tf.TableFormatter(columns, grid_style=grid, **options).generate_table(entries)
+        try:
+            expected = oracle.table_formatter(columns, grid_style=grid, **options).generate_table(entries)
+        except IndexError:
+            continue  # 0.1.x looked up alignment by the wrong index and crashed with more rows than columns
+        compared += 1
+        assert actual == expected, f"case {index}: {options}\n--- 0.1.x\n{expected}\n--- 2.0\n{actual}"
+    assert compared > 40
 
 
 def test_random_tables_match_0_1_x():

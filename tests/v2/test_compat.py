@@ -1,7 +1,8 @@
+import oracle
 import pytest
 
 import tableformatter as tf
-from tableformatter import _legacy, compat
+from tableformatter import compat
 from tableformatter.model import ColumnAlignment, WrapMode
 
 
@@ -33,7 +34,7 @@ def test_row_tagger_returning_none_means_no_options():
 
 def _same_as_0_1_x(rows, columns=None, **kwargs):
     grid = tf.FancyGrid()
-    expected = _legacy.generate_table(rows, columns, grid_style=grid, **kwargs)
+    expected = oracle.generate_table(rows, columns, grid_style=grid, **kwargs)
     actual = tf.BuiltinRenderer(grid=grid).render(compat.legacy_table(rows, columns, **kwargs))
     assert actual == expected, f"\n--- 0.1.x\n{expected}\n--- v2\n{actual}"
     return actual

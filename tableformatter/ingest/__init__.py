@@ -1,17 +1,19 @@
 """Turn input data into a Table."""
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 from typing import Any
 
-from ..model import Cell, Column, IndexAccessor, Row, Table
+from ..model import CallableAccessor, Cell, Column, IndexAccessor, NameAccessor, Row, Table
 from . import registry
-from .handlers import ContainerHandler
+from .handlers import ContainerHandler, Extracted
 from .inspectors import ItemInspector
 from .registry import register_handler, register_inspector, unregister_handler, unregister_inspector
 
 __all__ = [
     "ContainerHandler",
+    "Extracted",
     "ItemInspector",
     "ingest",
     "register_handler",
@@ -36,16 +38,21 @@ def ingest(data: Any,
     if handler is None:
         raise TypeError(f"tableformatter cannot ingest {type(data).__name__}")
     extracted = handler.extract(data)
-    items = extracted.items
+    # A tf.Row among the data carries one row's options: take its item and keep its style.
+    given = [item if type(item) is Row else None for item in extracted.items]
+    items = [item if row is None else row.item for item, row in zip(extracted.items, given, strict=True)]
 
     if columns is not None:
         table_columns = _bind_columns(columns)
     elif extracted.columns is not None:
-        table_columns = list(extracted.columns)
+        table_columns = [column.copy() for column in extracted.columns]  # handlers may reuse their columns
     else:
         table_columns = _infer_columns(items, [*inspectors, *registry.INSPECTORS])
 
     rows = [Row.of(item, {col: Cell(_accessor(col).get(item)) for col in table_columns}) for item in items]
+    for row, source in zip(rows, given, strict=True):
+        if source is not None:
+            row.style = copy.copy(source.style)
     return Table(columns=table_columns, rows=rows)
 
 
@@ -56,11 +63,16 @@ def _bind_columns(columns: Sequence[str | Column]) -> list[Column]:
             column = Column(header=spec)
         elif not isinstance(spec, Column):
             raise TypeError(f"columns must be header strings or tableformatter.model.Column objects, not "
-                            f"{type(spec).__name__}. The 0.1.x tf.Column() specs work with tf.generate_table().")
+                            f"{type(spec).__name__}. The 0.1.x (name, options) tuples work with tf.generate_table().")
         else:
             column = spec.copy()  # with its own style, so adjusting the table never changes the caller's column
         if column.accessor is None:
-            column.accessor = IndexAccessor(position)
+            if column.obj_formatter is not None:
+                column.accessor = CallableAccessor(column.obj_formatter)
+            elif column.attrib is not None:
+                column.accessor = NameAccessor(column.attrib)
+            else:
+                column.accessor = IndexAccessor(position)
         bound.append(column)
     return bound
 

@@ -32,7 +32,7 @@ class NumpyRowInspector:
 
     def matches(self, item: Any) -> bool:
         numpy = sys.modules.get("numpy")
-        return numpy is not None and isinstance(item, numpy.ndarray) and item.ndim == 1 and item.dtype.names is None
+        return numpy is not None and isinstance(item, numpy.ndarray) and item.ndim == 1
 
     def columns(self, item: Any) -> list[Column]:
         return [Column(None, accessor=IndexAccessor(i)) for i in range(len(item))]

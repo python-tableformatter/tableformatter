@@ -70,7 +70,8 @@ class StructuredArrayHandler:
 
     def matches(self, data: Any) -> bool:
         numpy = sys.modules.get("numpy")  # never import numpy just to check
-        return numpy is not None and isinstance(data, numpy.ndarray) and data.dtype.names is not None
+        return (numpy is not None and isinstance(data, numpy.ndarray) and data.dtype.names is not None
+                and data.ndim == 1)
 
     def extract(self, data: Any) -> Extracted:
         columns = [Column(name, accessor=IndexAccessor(i)) for i, name in enumerate(data.dtype.names)]

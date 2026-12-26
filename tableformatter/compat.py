@@ -1,11 +1,11 @@
 """0.1.x compatibility: turn 0.1.x arguments into a v2 Table that draws exactly what 0.1.x draws.
 
-This reproduces 0.1.x's input handling (generate_table's preprocessing plus TableFormatter's entry parsing) on
-the v2 model. generate_table() and TableFormatter run on it from slice 5. Its 0.1.x guessing (for example a list
-of dicts shown as their keys) is replaced by the v2 rules in slice 6. Transposed tables arrive in slice 4.
+generate_table() and TableFormatter live here. They keep the 0.1.x arguments and, for calls that give columns,
+the 0.1.x way of reading values out of rows (see the accessors below), so existing calls draw the same tables.
 """
 from __future__ import annotations
 
+import copy
 import itertools
 import sys
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -17,9 +17,14 @@ from .model import (
     MISSING,
     Column,
     ColumnAlignment,
+    Row,
     Style,
     Table,
+    WrapMode,
 )
+from .render.base import Renderer
+from .render.builtin import BuiltinRenderer
+from .render.builtin.grids import Grid, get_default_grid
 
 COL_OPT_WIDTH = 'col.width'
 COL_OPT_WRAP_MODE = 'col.wrap.mode'
@@ -103,11 +108,26 @@ class _ObjectFormatter:
 
 
 def _split_spec(spec: Any) -> tuple[str, dict]:
-    """A 0.1.x column spec is a header string, or a (header, options dict) tuple."""
+    """A 0.1.x column spec is a header string, a (header, options dict) tuple, or (from 2.0) a Column."""
+    if isinstance(spec, Column):
+        return spec.header or '', _options_of(spec)
     if isinstance(spec, tuple) and len(spec) > 1 and isinstance(spec[1], dict):
         name = spec[0]
         return (name if isinstance(name, str) else str(name)), spec[1]
     return (spec if isinstance(spec, str) else str(spec)), {}
+
+
+def _options_of(column: Column) -> dict:
+    """A Column's settings as 0.1.x option keys."""
+    options = {key: getattr(column.style, field) for key, field in _STYLE_OPTIONS.items()
+               if getattr(column.style, field) is not None}
+    if column.attrib is not None:
+        options[COL_OPT_ATTRIB_NAME] = column.attrib
+    if column.formatter is not None:
+        options[COL_OPT_FIELD_FORMATTER] = column.formatter
+    if column.obj_formatter is not None:
+        options[COL_OPT_OBJECT_FORMATTER] = column.obj_formatter
+    return options
 
 
 def _names_attribute(options: dict) -> bool:
@@ -115,14 +135,20 @@ def _names_attribute(options: dict) -> bool:
     return isinstance(attrib, str) and len(attrib) > 0
 
 
-def column_from_spec(spec: Any, position: int, *, use_attribs: bool) -> Column:
-    """Translate one 0.1.x column spec into a v2 Column."""
+def column_from_spec(spec: Any, position: int, *, use_attribs: bool, overrides: dict | None = None) -> Column:
+    """Translate one 0.1.x column spec into a bound Column. `overrides` are option keys that replace the spec's."""
     header, options = _split_spec(spec)
+    if overrides:
+        options = {**options, **overrides}
     style = Style(**{field: options[key] for key, field in _STYLE_OPTIONS.items() if key in options})
+    if isinstance(spec, Column) and spec.style.min_width is not None:
+        style.min_width = spec.style.min_width
 
     obj_formatter = options.get(COL_OPT_OBJECT_FORMATTER)
-    if callable(obj_formatter):
-        accessor: Any = _ObjectFormatter(obj_formatter, None if use_attribs else position)
+    if isinstance(spec, Column) and spec.accessor is not None:
+        accessor: Any = spec.accessor
+    elif callable(obj_formatter):
+        accessor = _ObjectFormatter(obj_formatter, None if use_attribs else position)
     elif use_attribs and _names_attribute(options):
         accessor = _Attribute(options[COL_OPT_ATTRIB_NAME])
     else:
@@ -143,10 +169,14 @@ def legacy_table(rows: Any,
                  default_header_horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
                  default_header_vert_align: ColumnAlignment = ColumnAlignment.AlignBottom,
                  default_cell_horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
-                 default_cell_vert_align: ColumnAlignment = ColumnAlignment.AlignTop) -> Table:
-    """Build the Table 0.1.x would draw for these generate_table()/TableFormatter arguments.
+                 default_cell_vert_align: ColumnAlignment = ColumnAlignment.AlignTop,
+                 transpose: bool = False,
+                 row_show_header: bool = False,
+                 column_overrides: dict[int, dict] | None = None) -> Table:
+    """Build the Table for 0.1.x generate_table()/TableFormatter arguments.
 
     use_attribs=None detects it as generate_table() did: every column names an attribute or an object formatter.
+    column_overrides maps a column position to 0.1.x option keys that replace the column spec's own.
     """
     if isinstance(rows, Iterator):
         rows = list(rows)
@@ -170,37 +200,47 @@ def legacy_table(rows: Any,
         if use_attribs is None:
             use_attribs = all(_names_attribute(options) or callable(options.get(COL_OPT_OBJECT_FORMATTER))
                               for _, options in map(_split_spec, columns))
+            use_attribs = use_attribs and not all(isinstance(spec, Column) and spec.accessor is not None
+                                                  for spec in columns)
     else:
         show_header = False
-        columns = [str(i) for i in range(max((len(row) for row in rows), default=0))]
+        columns = [str(i) for i in range(max((len(row.values if isinstance(row, Row) else row) for row in rows), default=0))]
     use_attribs = bool(use_attribs)
 
-    model_columns = [column_from_spec(spec, i, use_attribs=use_attribs) for i, spec in enumerate(columns)]
+    overrides = column_overrides or {}
+    model_columns = [column_from_spec(spec, i, use_attribs=use_attribs, overrides=overrides.get(i))
+                     for i, spec in enumerate(columns)]
     if use_attribs:
         for spec, column in zip(columns, model_columns, strict=True):
             _, options = _split_spec(spec)
+            if isinstance(spec, Column) and spec.accessor is not None:
+                continue
             if not _names_attribute(options) and COL_OPT_OBJECT_FORMATTER not in options:
                 raise ValueError(f'Attribute name or Object formatter is required for {column.header}')
 
     items = []
-    row_options = []
+    row_styles = []
     for entry in rows:
+        given = entry if isinstance(entry, Row) else None
         if use_attribs:
-            item, options = _attribute_entry(entry, row_tagger)
+            item, options = _attribute_entry(given.item if given is not None else entry, row_tagger)
         else:
-            item, options = _positional_entry(entry, len(columns), row_tagger)
+            item, options = _positional_entry(given.values if given is not None else entry, len(columns), row_tagger)
+        style = copy.copy(given.style) if given is not None else Style()
+        if style.text_color is None and ROW_OPT_TEXT_COLOR in options:
+            style.text_color = options[ROW_OPT_TEXT_COLOR]
         items.append(item)
-        row_options.append(options)
+        row_styles.append(style)
 
     table = ingest(items, model_columns)
     table.show_header = show_header
+    table.row_header = row_show_header
     table.style = Style(padding=cell_padding, max_width=max_column_width,
                         header_halign=default_header_horiz_align, header_valign=default_header_vert_align,
                         cell_halign=default_cell_horiz_align, cell_valign=default_cell_vert_align)
-    for row, options in zip(table.rows, row_options, strict=True):
-        if ROW_OPT_TEXT_COLOR in options:
-            row.style = Style(text_color=options[ROW_OPT_TEXT_COLOR])
-    return table
+    for row, style in zip(table.rows, row_styles, strict=True):
+        row.style = style
+    return table.transpose() if transpose else table
 
 
 def _tag(row_tagger: Callable[[Any], dict | None] | None, row_object: Any) -> dict:
@@ -232,3 +272,137 @@ def _positional_entry(entry: Any, column_count: int,
     if len(values) == column_count + 1 and isinstance(values[column_count], dict):
         options.update(values[column_count])
     return entry, options  # the raw entry, as 0.1.x passed it to obj_formatter
+
+
+def generate_table(rows: Any,
+                   columns: Any = None,
+                   grid_style: Grid | None = None,
+                   transpose: bool = False,
+                   row_tagger: Callable[[Any], dict | None] | None = None,
+                   *,
+                   renderer: Renderer | None = None) -> str:
+    """Draw a table from rows and, optionally, columns.
+
+    :param rows: the data: an iterable of rows, a dict of columns, a DataFrame, a numpy array...
+    :param columns: column headers, tf.Column objects, or 0.1.x (name, options) tuples
+    :param grid_style: the grid for the built-in renderer; the default grid when None
+    :param transpose: show columns as rows
+    :param row_tagger: called with each row; returns a dict of row options such as ROW_OPT_TEXT_COLOR
+    :param renderer: draw with this renderer instead of the built-in one (grid_style is then ignored)
+    """
+    table = legacy_table(rows, columns, row_tagger=row_tagger, transpose=transpose)
+    return (renderer if renderer is not None else BuiltinRenderer(grid=grid_style)).render(table)
+
+
+class TableFormatter:
+    """A reusable table definition: columns and options first, then generate_table(entries) for each data set."""
+
+    COL_OPT_WIDTH = COL_OPT_WIDTH
+    COL_OPT_WRAP_MODE = COL_OPT_WRAP_MODE
+    COL_OPT_WRAP_INDENT_PREFIX = COL_OPT_WRAP_INDENT_PREFIX
+    COL_OPT_FIELD_FORMATTER = COL_OPT_FIELD_FORMATTER
+    COL_OPT_OBJECT_FORMATTER = COL_OPT_OBJECT_FORMATTER
+    COL_OPT_HEADER_HALIGN = COL_OPT_HEADER_HALIGN
+    COL_OPT_HEADER_VALIGN = COL_OPT_HEADER_VALIGN
+    COL_OPT_CELL_HALIGN = COL_OPT_CELL_HALIGN
+    COL_OPT_CELL_VALIGN = COL_OPT_CELL_VALIGN
+    COL_OPT_CELL_PADDING = COL_OPT_CELL_PADDING
+    COL_OPT_ATTRIB_NAME = COL_OPT_ATTRIB_NAME
+
+    ROW_OPT_TEXT_COLOR = ROW_OPT_TEXT_COLOR
+    ROW_OPT_TEXT_BACKGROUND = ROW_OPT_TEXT_BACKGROUND
+
+    TABLE_OPT_TRANSPOSE = 'table.transpose'
+    TABLE_OPT_ROW_HEADER = 'table.row.header'
+
+    def __init__(self,
+                 columns: Collection[Any],
+                 cell_padding: int = 1,
+                 max_column_width: int = 0,
+                 default_header_horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
+                 default_header_vert_align: ColumnAlignment = ColumnAlignment.AlignBottom,
+                 default_cell_horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
+                 default_cell_vert_align: ColumnAlignment = ColumnAlignment.AlignTop,
+                 grid_style: Grid | None = None,
+                 show_header: bool = True,
+                 use_attribs: bool = False,
+                 transpose: bool = False,
+                 row_show_header: bool = False,
+                 row_tagger: Callable[[Any], dict | None] | None = None,
+                 *,
+                 renderer: Renderer | None = None) -> None:
+        self._columns = list(columns)
+        self._column_names = [_split_spec(spec)[0] for spec in self._columns]
+        self._column_overrides: dict[int, dict] = {}
+        self._renderer = renderer if renderer is not None else BuiltinRenderer(
+            grid=grid_style if grid_style is not None else get_default_grid())
+        self._options: dict[str, Any] = {
+            'cell_padding': cell_padding,
+            'max_column_width': max_column_width,
+            'default_header_horiz_align': default_header_horiz_align,
+            'default_header_vert_align': default_header_vert_align,
+            'default_cell_horiz_align': default_cell_horiz_align,
+            'default_cell_vert_align': default_cell_vert_align,
+            'show_header': show_header,
+            'use_attribs': use_attribs,
+            'row_show_header': row_show_header,
+            'row_tagger': row_tagger,
+        }
+        self._transpose = transpose
+        if use_attribs:
+            self.table([])  # reports a column with neither an attribute nor an object formatter now, as 0.1.x did
+
+    def set_default_header_alignment(self,
+                                     horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
+                                     vert_align: ColumnAlignment = ColumnAlignment.AlignBottom) -> None:
+        """Set the default header alignment for all columns."""
+        self._options['default_header_horiz_align'] = horiz_align
+        self._options['default_header_vert_align'] = vert_align
+
+    def set_default_cell_alignment(self,
+                                   horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
+                                   vert_align: ColumnAlignment = ColumnAlignment.AlignTop) -> None:
+        """Set the default cell alignment for all columns."""
+        self._options['default_cell_horiz_align'] = horiz_align
+        self._options['default_cell_vert_align'] = vert_align
+
+    def set_formatter(self, column: int | str, format_function: Callable[[Any], str]) -> None:
+        """Set the formatter of one column, given by position or by name. It receives the cell value."""
+        self._set_column_option(column, COL_OPT_FIELD_FORMATTER, format_function)
+
+    def set_header_alignment(self,
+                             column: int | str,
+                             horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
+                             vert_align: ColumnAlignment = ColumnAlignment.AlignBottom) -> None:
+        """Set the header alignment of one column, given by position or by name."""
+        self._set_column_option(column, COL_OPT_HEADER_HALIGN, horiz_align)
+        self._set_column_option(column, COL_OPT_HEADER_VALIGN, vert_align)
+
+    def set_cell_alignment(self,
+                           column: int | str,
+                           horiz_align: ColumnAlignment = ColumnAlignment.AlignLeft,
+                           vert_align: ColumnAlignment = ColumnAlignment.AlignTop) -> None:
+        """Set the cell alignment of one column, given by position or by name."""
+        self._set_column_option(column, COL_OPT_CELL_HALIGN, horiz_align)
+        self._set_column_option(column, COL_OPT_CELL_VALIGN, vert_align)
+
+    def table(self, entries: Any, force_transpose: bool = False) -> Table:
+        """The Table model for these entries, to adjust or to render another way."""
+        return legacy_table(entries, self._columns, transpose=self._transpose or force_transpose,
+                            column_overrides=self._column_overrides, **self._options)
+
+    def generate_table(self, entries: Any, force_transpose: bool = False) -> str:
+        """Draw the table for these entries."""
+        return self._renderer.render(self.table(entries, force_transpose))
+
+    def _set_column_option(self, column: int | str, option_name: str, value: Any) -> None:
+        if isinstance(column, str):
+            if column not in self._column_names:
+                raise ValueError('Invalid column name: ' + column)
+            column = self._column_names.index(column)
+        if not 0 <= column < len(self._columns):
+            raise IndexError('Invalid column position: ' + str(column))
+        self._column_overrides.setdefault(column, {})[option_name] = value
+
+
+__all__ = ["TableFormatter", "WrapMode", "column_from_spec", "generate_table", "legacy_table"]

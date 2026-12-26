@@ -1,16 +1,16 @@
 """tableformatter: turn Python data structures into formatted tables."""
 import importlib.metadata
 
-from ._legacy import Column, Row, TableFormatter, generate_table
 from .colors import Palette, TableColors
+from .compat import TableFormatter, generate_table
 from .formatting import FormatBytes, FormatCommas
 from .ingest import ingest
-from .model import ColumnAlignment, Style, Table, WrapMode
+from .model import Cell, Column, ColumnAlignment, Row, Style, Table, WrapMode
 from .render.builtin import BuiltinRenderer, grids
 from .render.builtin.grids import AlternatingRowGrid, FancyGrid, Grid, SparseGrid, set_default_grid
 from .render.builtin.text import ANSI_ESCAPE_RE, ELLIPSIS, TAB_WIDTH
 
-# 0.1.x private names that existing code and tests import; kept until slice 5.
+# 0.1.x private names that existing code and tests import.
 from .render.builtin.text import TableTextWrapper as _TableTextWrapper
 from .render.builtin.text import ansi_wcswidth as _wcswidth
 from .render.builtin.text import display_width as _printable_width
@@ -27,6 +27,7 @@ __all__ = [
     "TAB_WIDTH",
     "AlternatingRowGrid",
     "BuiltinRenderer",
+    "Cell",
     "Column",
     "ColumnAlignment",
     "FancyGrid",
