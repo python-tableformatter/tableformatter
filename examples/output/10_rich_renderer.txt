@@ -1,0 +1,49 @@
+--- tf.RichRenderer(): plain text by default
+┏━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ name ┃ balance ┃ address                           ┃
+┡━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Ann  │ 1234567 │ Address(city='Oslo', zip='0150')  │
+│ Bo   │ -42     │ Address(city='Rome', zip='00100') │
+└──────┴─────────┴───────────────────────────────────┘
+
+--- formatters, right alignment, a nested table, a red row; box=rich.box.ROUNDED; color=True keeps colours
+╭──────┬───────────┬────────────────╮
+│[1m [0m[1mName[0m[1m [0m│[1m [0m[1mBalance  [0m[1m [0m│[1m [0m[1mAddress       [0m[1m [0m│
+├──────┼───────────┼────────────────┤
+│ Ann  │ 1,234,567 │ [1m [0m[1mcity[0m[1m [0m [1m [0m[1mzip [0m[1m [0m  │
+│      │           │ ─────────────  │
+│      │           │  Oslo   0150   │
+│ [31mBo[0m   │       [31m-42[0m │ [1m [0m[1mcity[0m[1m [0m [1m [0m[1mzip  [0m[1m [0m │
+│      │           │ ────────────── │
+│      │           │  Rome   00100  │
+╰──────┴───────────┴────────────────╯
+
+               People                
+                                     
+  Name   Balance     Address         
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
+  Ann    1,234,567    city   zip     
+                     ─────────────   
+                      Oslo   0150    
+  Bo           -42    city   zip     
+                     ──────────────  
+                      Rome   00100   
+                                     
+      drawn by your own Console      
+--- RichRenderer(width=40)
+┏━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ text                            ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ A long sentence that will not   │
+│    │ fit in a narrow table without   │
+│    │ wrapping.                       │
+└────┴─────────────────────────────────┘
+
+--- a transposed table through Rich
++---------------------+
+|      | alice | bob  |
+|------+-------+------|
+|  age | 30    | 4    |
+| city | Oslo  | Rome |
++---------------------+
+

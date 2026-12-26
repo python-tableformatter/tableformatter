@@ -260,3 +260,64 @@ def test_column_objects_with_attrib_and_header():
 def test_ingest_never_raises_for_odd_data():
     for data in (None, 5, object(), [object()], [[]], {}, [], iter(()), [None], {1, 2}):
         tf.ingest(data).render()
+
+
+def test_generate_table_plain_names_select_attributes_of_objects_that_are_not_iterable():
+    from tableformatter import compat
+
+    class Plain:
+        def __init__(self, a, b):
+            self.a, self.b = a, b
+
+    out = compat.generate_table([Plain(1, 2), Plain(3, 4)], ["b", "a", "nope"], grid_style=GRID)
+    assert out.splitlines()[1] == "║ b │ a │ nope ║" and out.splitlines()[3] == "║ 2 │ 1 │      ║"
+
+
+def test_mixed_rows_do_not_repeat_a_record_under_positional_columns():
+    import collections
+
+    Point = collections.namedtuple("Point", "x y")
+    t = tf.ingest([{"x": 1, "y": 2}, Point(3, 4), (5, 6)])
+    assert values(t) == [[1, 2, tf.MISSING, tf.MISSING], [3, 4, tf.MISSING, tf.MISSING], [tf.MISSING, tf.MISSING, 5, 6]]
+
+
+def test_plain_values_fill_the_first_named_column():
+    assert values(tf.ingest(["a", "b"], columns=["Name"])) == [["a"], ["b"]]
+    assert values(tf.ingest([1, 2.5, None], columns=["N", "Other"])) == [[1, tf.MISSING], [2.5, tf.MISSING],
+                                                                         [None, tf.MISSING]]
+    assert values(tf.ingest([tf.Row("a")], columns=["Name"])) == [["a"]]
+    assert values(tf.ingest([1, (2, 3)], columns=["A", "B"])) == [[1, tf.MISSING], [2, 3]]
+    # guessed columns keep plain values and tuples apart
+    assert values(tf.ingest([1, (2, 3)])) == [[1, tf.MISSING, tf.MISSING], [tf.MISSING, 2, 3]]
+
+
+def test_a_record_is_read_by_name_only_under_named_columns():
+    import collections
+
+    Point = collections.namedtuple("Point", "x y")
+    t = tf.ingest([{"x": 1}, Point(3, 4)], columns=["y", "radius", "x"])
+    assert values(t) == [[tf.MISSING, tf.MISSING, 1], [4, tf.MISSING, 3]]
+
+
+def test_objects_with_nothing_to_show_are_plain_values():
+    class Bare:
+        def __repr__(self):
+            return "<bare>"
+
+    error = ValueError("bad value", 42)
+    assert values(tf.ingest(error)) == [[error]]
+    assert "bad value" in tf.ingest(error).render()
+    bare = Bare()
+    assert values(tf.ingest([bare, 1])) == [[bare], [1]]
+
+    class WithProperty:
+        @property
+        def shown(self):
+            return 1
+
+    assert headers(tf.ingest([WithProperty()])) == ["shown"]
+
+
+def test_none_as_data_is_an_empty_table():
+    assert tf.ingest(None).render() == "" and tf.ingest(None, columns=["A"]).rows == []
+    assert values(tf.ingest([None])) == [[None]]

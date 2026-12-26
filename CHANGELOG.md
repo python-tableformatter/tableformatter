@@ -1,3 +1,64 @@
+## 2.0.0 (unreleased)
+tableformatter 2.0 is a rewrite around one idea: hand it almost any Python data and get a sensible table, then
+adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
+
+* New
+    * Guessing for most containers and objects: lists of dicts, dataclasses, attrs classes, pydantic models,
+      NamedTuples and plain objects; dicts of lists, of values, of dicts and of objects; single objects and
+      values; generators, sets and other iterables; rows of mixed kinds in one table
+    * `tf.ingest()` returns a public table model (`Table`, `Column`, `Row`, `Cell`, `Style`) that can be
+      inspected and changed before it is drawn with `table.render()`
+    * Self-describing classes: `Annotated[..., tf.Col(...)]`, a `"tableformatter"` key in field metadata,
+      `@tf.column`, and a `__tableformatter__` class attribute; standard signals from dataclasses, attrs and
+      pydantic (`repr=False`, `title`, `description`, `exclude`, computed fields) are read too
+    * Type formatters: `tf.register_formatter(type, function)` and `Table.formatters`
+    * Nested values: `nesting="flatten"` or `"nested"` on a column, `Table.nesting_depth`, `Table.flatten()`
+    * `Table.transpose()`; transposed tables keep row colours and formatters
+    * Fit a table to a width: `Table.max_table_width`, `BuiltinRenderer(width=N)` or `width="terminal"`
+    * `sample=N` measures only the first N rows of a large table
+    * `tf.stream()` draws rows as they arrive
+    * Optional Rich renderer: `pip install tableformatter[rich]`, then `tf.RichRenderer()` or `tf.to_rich()`
+    * `tf.InnerGrid`; `tf.Palette` and `BuiltinRenderer(palette=...)` for colours without global state
+    * Your own guessing rules: `tf.register_handler()`, `tf.register_inspector()`
+    * `min_width` for columns; per-cell styles and formatters
+    * `generate_table()` and `TableFormatter` accept `renderer=`
+* Changed on purpose: input given with **no columns**
+
+    | Input | 0.1.x | 2.0 |
+    |---|---|---|
+    | list of dicts | keys shown as cell values, no header | keys as headers, values in cells |
+    | list of namedtuples | positions, no header | field names as headers |
+    | list of strings | one character per column | one value column |
+    | dict of strings | keys as columns, one character per row | key/value rows |
+    | dict of unequal-length lists | keys as columns, short ones padded | one row per key |
+
+    * A dict with any plain value (a record, like a JSON object) is drawn as key/value rows, the keys as a
+      header column
+    * A dict of dicts or objects is drawn one row per key, the key as a header column
+    * A list of objects that are not iterable is read by attributes and properties (0.1.x raised an error)
+    * A pandas DataFrame keeps each column's own type (0.1.x showed the integers of a mixed frame as `1.0`)
+    * A `tf.Row` with options is no longer counted as having one extra column
+    * `tf.Row('abc')` holds one value, `'abc'`
+    * Empty data draws nothing (an empty string)
+* Changed on purpose: other
+    * A plain column name selects the dict key or attribute of that name when any row has it; otherwise it
+      labels a position, as before. On objects that cannot be indexed or iterated, 0.1.x raised an error
+    * Headers that contain line breaks are split into lines (0.1.x drew a broken grid)
+    * A row or cell colour given as an escape sequence is always reset at the end of the cell, also when no
+      colour library is active (0.1.x let the colour run on)
+    * A row colour that is an empty string adds no reset code
+    * A row tagger may return `None` for "no options" (0.1.x raised an error)
+    * Transposed tables: with the header hidden, the first column is no longer right-aligned; with
+      `row_show_header` and a grid that hides headers (`SparseGrid`), the header row is hidden; some transposed
+      tables with row options that raised `IndexError` in 0.1.x are now drawn
+    * The colour constants of `colored` are empty when output is not a terminal, as that library decides
+    * Assigning to `tf.DEFAULT_GRID` has no effect; use `tf.set_default_grid()`
+    * Python 3.10 or later is required
+* Internal
+    * The single 0.1.x module is replaced by a package: `model`, `ingest`, `describe`, `formatting`, `render`,
+      `compat`, `stream`. The 0.1.x implementation is kept in the test suite and every 0.1.x-style call in the
+      tests is compared with it
+
 ## 0.1.6 (April 9, 2021)
 * Bug Fixes
     * Fixed exception when handling row objects that are iterable but are not numerically indexable sequences

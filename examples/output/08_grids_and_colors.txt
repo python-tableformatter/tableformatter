@@ -1,0 +1,128 @@
+--- the default grid: AlternatingRowGrid (shaded alternate rows)
+╔═══════╤═════╤═══════╗
+[49m║[49m [1mName [22m[39m[49m [49m│ [1mAge[22m[39m[49m [49m│ [1mCity [22m[39m[49m [49m║
+╠═══════╪═════╪═══════╣
+[49m║[49m Alice [49m│ 30  [49m│ Oslo  [49m║
+[49m║[100m Bob   [100m│ 4   [100m│ Rome  [49m║
+[49m║[49m Carol [49m│ 51  [49m│ Lima  [49m║
+[49m║[100m Dave  [100m│ 27  [100m│ Cairo [49m║
+╚═══════╧═════╧═══════╝
+
+--- tf.FancyGrid()
+╔═══════╤═════╤═══════╗
+║ [1mName [22m[39m[49m │ [1mAge[22m[39m[49m │ [1mCity [22m[39m[49m ║
+╠═══════╪═════╪═══════╣
+║ Alice │ 30  │ Oslo  ║
+╟───────┼─────┼───────╢
+║ Bob   │ 4   │ Rome  ║
+╟───────┼─────┼───────╢
+║ Carol │ 51  │ Lima  ║
+╟───────┼─────┼───────╢
+║ Dave  │ 27  │ Cairo ║
+╚═══════╧═════╧═══════╝
+
+--- tf.SparseGrid(): no lines, and no header row
+ Alice  30  Oslo  
+ Bob    4   Rome  
+ Carol  51  Lima  
+ Dave   27  Cairo 
+                  
+
+--- tf.InnerGrid(): inner lines only (also used for tables nested in cells)
+ [1mName [22m[39m[49m │ [1mAge[22m[39m[49m │ [1mCity [22m[39m[49m 
+───────┼─────┼───────
+ Alice │ 30  │ Oslo  
+ Bob   │ 4   │ Rome  
+ Carol │ 51  │ Lima  
+ Dave  │ 27  │ Cairo 
+
+--- AlternatingRowGrid with your own two backgrounds
+╔═══════╤═════╤═══════╗
+[49m║[49m [1mName [22m[39m[49m [49m│ [1mAge[22m[39m[49m [49m│ [1mCity [22m[39m[49m [49m║
+╠═══════╪═════╪═══════╣
+[49m║[44m Alice [44m│ 30  [44m│ Oslo  [49m║
+[49m║[45m Bob   [45m│ 4   [45m│ Rome  [49m║
+[49m║[44m Carol [44m│ 51  [44m│ Lima  [49m║
+[49m║[45m Dave  [45m│ 27  [45m│ Cairo [49m║
+╚═══════╧═════╧═══════╝
+
+--- a custom grid class
++=======+=====+=======+
+| [1mName [22m[39m[49m | [1mAge[22m[39m[49m | [1mCity [22m[39m[49m |
++=======+=====+=======+
+| Alice | 30  | Oslo  |
++-------+-----+-------+
+| Bob   | 4   | Rome  |
++-------+-----+-------+
+| Carol | 51  | Lima  |
++-------+-----+-------+
+| Dave  | 27  | Cairo |
++=======+=====+=======+
+
++=======+=====+=======+
+| [1mName [22m[39m[49m # [1mAge[22m[39m[49m | [1mCity [22m[39m[49m |
++=======+=====+=======+
+| Alice # 30  | Oslo  |
++-------+-----+-------+
+| Bob   # 4   | Rome  |
++-------+-----+-------+
+| Carol # 51  | Lima  |
++-------+-----+-------+
+| Dave  # 27  | Cairo |
++=======+=====+=======+
+
+--- row colours from tf.TableColors (TEXT_COLOR_RED, _GREEN, _BLUE, _YELLOW, _WHITE)
+╔════════╤═══════════════════╗
+║ [1mColour[22m[39m[49m │ [1mConstant         [22m[39m[49m ║
+╠════════╪═══════════════════╣
+║ [91mred    [22m[39m[49m│ [91mTEXT_COLOR_RED    [22m[39m[49m║
+╟────────┼───────────────────╢
+║ [92mgreen  [22m[39m[49m│ [92mTEXT_COLOR_GREEN  [22m[39m[49m║
+╟────────┼───────────────────╢
+║ [94mblue   [22m[39m[49m│ [94mTEXT_COLOR_BLUE   [22m[39m[49m║
+╟────────┼───────────────────╢
+║ [93myellow [22m[39m[49m│ [93mTEXT_COLOR_YELLOW [22m[39m[49m║
+╟────────┼───────────────────╢
+║ none   │ a plain tuple     ║
+╚════════╧═══════════════════╝
+
+--- escape sequences inside cell text do not disturb the widths
+╔═════════════════╤════╗
+║ [1mText           [22m[39m[49m │ [1mN [22m[39m[49m ║
+╠═════════════════╪════╣
+║ [1mbold[0m then plain │ 1  ║
+╟─────────────────┼────╢
+║ all plain       │ 22 ║
+╚═════════════════╧════╝
+
+--- wide (East Asian) characters and emoji
+╔════════╤══════════╗
+║ [1mText  [22m[39m[49m │ [1mWhat    [22m[39m[49m ║
+╠════════╪══════════╣
+║ 日本語 │ Japanese ║
+╟────────┼──────────╢
+║ 한국어 │ Korean   ║
+╟────────┼──────────╢
+║ 🎄🎁   │ emoji    ║
+╚════════╧══════════╝
+
+--- BuiltinRenderer(palette='none'): the default grid without any colour
+╔═══════╤═════╤═══════╗
+║ Name  │ Age │ City  ║
+╠═══════╪═════╪═══════╣
+║ Alice │ 30  │ Oslo  ║
+║ Bob   │ 4   │ Rome  ║
+║ Carol │ 51  │ Lima  ║
+║ Dave  │ 27  │ Cairo ║
+╚═══════╧═════╧═══════╝
+
+--- BuiltinRenderer(palette=tf.Palette(...)): your own colours for the grid's shading and header
+╔═══════╤═════╤═══════╗
+[49m║[49m [4mName [0m [49m│ [4mAge[0m [49m│ [4mCity [0m [49m║
+╠═══════╪═════╪═══════╣
+[49m║[49m Alice [49m│ 30  [49m│ Oslo  [49m║
+[49m║[48;5;236m Bob   [48;5;236m│ 4   [48;5;236m│ Rome  [49m║
+[49m║[49m Carol [49m│ 51  [49m│ Lima  [49m║
+[49m║[48;5;236m Dave  [48;5;236m│ 27  [48;5;236m│ Cairo [49m║
+╚═══════╧═════╧═══════╝
+

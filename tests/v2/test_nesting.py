@@ -135,3 +135,15 @@ def test_nesting_values_and_bad_mode():
 def test_inner_grid_alone():
     out = tf.BuiltinRenderer(grid=tf.InnerGrid()).render(tf.ingest([(1, 22)], columns=["A", "B"]))
     assert out == " A │ B  \n───┼────\n 1 │ 22 \n"
+
+
+def test_generate_table_honours_column_nesting():
+    from tableformatter import compat
+
+    flat = compat.generate_table(PEOPLE, ["name", tf.Column("address", nesting="flatten")], grid_style=tf.FancyGrid())
+    assert flat.splitlines()[1] == "║ name │ address.city │ address.zip ║"
+    nested = compat.generate_table(PEOPLE, ["name", tf.Column("address", nesting="nested")], grid_style=tf.FancyGrid())
+    assert "║ Ann  │ city │ zip   ║" in nested
+    dicts = compat.generate_table([{"id": 1, "geo": {"lat": 59.9}}, {"id": 2, "geo": None}, {"id": 3}],
+                                  ["id", tf.Column("geo", nesting="flatten")], grid_style=tf.FancyGrid())
+    assert dicts.splitlines()[1] == "║ id │ geo.lat ║"

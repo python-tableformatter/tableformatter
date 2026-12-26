@@ -106,7 +106,21 @@ def is_scalar(value: Any) -> bool:
     numpy = sys.modules.get("numpy")
     if numpy is not None and isinstance(value, numpy.ndarray):
         return False
-    return not hasattr(value, "__dict__") and not hasattr(type(value), "__slots__")
+    if hasattr(type(value), "__slots__"):
+        return False
+    attributes = getattr(value, "__dict__", None)
+    if attributes is None:
+        return True
+    if attributes:
+        return False
+    # No instance attributes: a value, unless its class declares fields or properties (an exception is a value).
+    from . import describe
+
+    try:
+        info = describe.class_info(type(value))
+    except Exception:
+        return True
+    return not info.fields and not info.properties
 
 
 class Accessor(Protocol):
@@ -128,12 +142,16 @@ class IndexAccessor:
     index: int
 
     def get(self, item: Any) -> Any:
-        if isinstance(item, (str, bytes, bytearray, Mapping)):
-            return MISSING  # strings are values, not rows of characters; positions are not mapping keys
+        if isinstance(item, Mapping):
+            return MISSING  # positions are not mapping keys
+        if isinstance(item, (str, bytes, bytearray)):
+            return item if self.index == 0 else MISSING  # a string is one value, not a row of characters
         try:
             return item[self.index]
-        except (IndexError, KeyError, TypeError):
+        except (IndexError, KeyError):
             return MISSING
+        except TypeError:
+            return item if self.index == 0 and is_scalar(item) else MISSING  # a plain value is a row of one
 
 
 @dataclass(frozen=True)
@@ -202,6 +220,22 @@ class ScalarAccessor:
 
 
 @dataclass(frozen=True)
+class PositionAccessor(IndexAccessor):
+    """A guessed positional column: as IndexAccessor, but a record (a namedtuple, say) is read by its field
+    names only, so it does not appear a second time under the positions of plain tuples in the same table."""
+
+    def get(self, item: Any) -> Any:
+        if type(item) is tuple or type(item) is list:
+            try:
+                return item[self.index]
+            except IndexError:
+                return MISSING
+        if is_record(item) or is_scalar(item):
+            return MISSING  # records are read by field name and plain values have a column of their own
+        return IndexAccessor.get(self, item)
+
+
+@dataclass(frozen=True)
 class ItemAccessor:
     """The row item itself, whatever it is (the value column of key/value rows)."""
 
@@ -221,8 +255,8 @@ class LabelAccessor:
             return item[self.name] if self.name in item else MISSING
         if isinstance(item, _SCALAR_TYPES):
             return item if self.index == 0 and not isinstance(item, (str, bytes, bytearray)) else MISSING
-        if hasattr(item, "__getitem__") and not hasattr(item, self.name):
-            return IndexAccessor(self.index).get(item)
+        if hasattr(item, "__getitem__") and not hasattr(item, self.name) and not is_record(item):
+            return IndexAccessor(self.index).get(item)  # a record without the name has no such field: no fallback
         return AttrAccessor(self.name).get(item)
 
 

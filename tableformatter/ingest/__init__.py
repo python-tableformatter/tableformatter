@@ -194,8 +194,8 @@ def _inherit_class_options(columns: list[Column], items: list[Any], inspectors: 
     named = {}
     for column in columns:
         accessor = column.accessor
-        name = accessor.name if isinstance(accessor, (LabelAccessor, NameAccessor)) else None
-        if name is not None:
+        name = getattr(accessor, "name", None)  # any accessor that reads a named field, the 0.1.x ones included
+        if isinstance(name, str):
             named.setdefault(name, []).append(column)
     if not named:
         return

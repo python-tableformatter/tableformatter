@@ -1,0 +1,191 @@
+--- measured widths, no limit (lines cut at 100 characters here for display)
+╔════╤═══════════════════════════════════════════════════╤══════════════════════════════════════════…
+║ id │ title                                             │ summary                                  …
+╠════╪═══════════════════════════════════════════════════╪══════════════════════════════════════════…
+║ 1  │ Measuring column widths without reading every row │ Widths come from the widest value in each…
+╟────┼───────────────────────────────────────────────────┼──────────────────────────────────────────…
+║ 2  │ Streaming                                         │ Rows are drawn as they arrive.           …
+╚════╧═══════════════════════════════════════════════════╧══════════════════════════════════════════…
+
+--- table.max_table_width = 80
+╔════╤════════════════════════════╤═══════════════════════════╤════════════════╗
+║ id │ title                      │ summary                   │ tags           ║
+╠════╪════════════════════════════╪═══════════════════════════╪════════════════╣
+║ 1  │ Measuring column widths    │ Widths come from the      │ layout, widths ║
+║    │ without reading every row  │ widest value in each      │                ║
+║    │                            │ column. For a table that  │                ║
+║    │                            │ is too wide for the       │                ║
+║    │                            │ screen, the widest        │                ║
+║    │                            │ columns give way first.   │                ║
+╟────┼────────────────────────────┼───────────────────────────┼────────────────╢
+║ 2  │ Streaming                  │ Rows are drawn as they    │ streaming      ║
+║    │                            │ arrive.                   │                ║
+╚════╧════════════════════════════╧═══════════════════════════╧════════════════╝
+
+--- BuiltinRenderer(width=50) overrides the table's own limit
+╔════╤══════════════╤══════════════╤═════════════╗
+║ id │ title        │ summary      │ tags        ║
+╠════╪══════════════╪══════════════╪═════════════╣
+║ 1  │ Measuring    │ Widths come  │ layout,     ║
+║    │ column       │ from the     │ widths      ║
+║    │ widths       │ widest value │             ║
+║    │ without      │ in each      │             ║
+║    │ reading      │ column. For  │             ║
+║    │ every row    │ a table that │             ║
+║    │              │ is too wide  │             ║
+║    │              │ for the      │             ║
+║    │              │ screen, the  │             ║
+║    │              │ widest       │             ║
+║    │              │ columns give │             ║
+║    │              │ way first.   │             ║
+╟────┼──────────────┼──────────────┼─────────────╢
+║ 2  │ Streaming    │ Rows are     │ streaming   ║
+║    │              │ drawn as     │             ║
+║    │              │ they arrive. │             ║
+╚════╧══════════════╧══════════════╧═════════════╝
+
+--- BuiltinRenderer(width="terminal")
+╔════╤════════════════════════════╤═══════════════════════════╤════════════════╗
+║ id │ title                      │ summary                   │ tags           ║
+╠════╪════════════════════════════╪═══════════════════════════╪════════════════╣
+║ 1  │ Measuring column widths    │ Widths come from the      │ layout, widths ║
+║    │ without reading every row  │ widest value in each      │                ║
+║    │                            │ column. For a table that  │                ║
+║    │                            │ is too wide for the       │                ║
+║    │                            │ screen, the widest        │                ║
+║    │                            │ columns give way first.   │                ║
+╟────┼────────────────────────────┼───────────────────────────┼────────────────╢
+║ 2  │ Streaming                  │ Rows are drawn as they    │ streaming      ║
+║    │                            │ arrive.                   │                ║
+╚════╧════════════════════════════╧═══════════════════════════╧════════════════╝
+
+--- width=60 with a truncating summary column and a title column at least 24 wide
+╔════╤═══════════════════════════╤════════════╤════════════╗
+║ id │ title                     │ summary    │ tags       ║
+╠════╪═══════════════════════════╪════════════╪════════════╣
+║ 1  │ Measuring column widths   │ Widths co… │ layout,    ║
+║    │ without reading every row │            │ widths     ║
+╟────┼───────────────────────────┼────────────┼────────────╢
+║ 2  │ Streaming                 │ Rows are … │ streaming  ║
+╚════╧═══════════════════════════╧════════════╧════════════╝
+
+--- 12 columns in a width of 20: narrowed as far as possible, never an error
+╔═══╤═══╤═══╤═══╤═══╤═══╤═══╤═══╤═══╤═══╤═══╤═══╗
+║ v │ v │ v │ v │ v │ v │ v │ v │ v │ v │ v │ v ║
+║ a │ a │ a │ a │ a │ a │ a │ a │ a │ a │ a │ a ║
+║ l │ l │ l │ l │ l │ l │ l │ l │ l │ l │ l │ l ║
+║ u │ u │ u │ u │ u │ u │ u │ u │ u │ u │ u │ u ║
+║ e │ e │ e │ e │ e │ e │ e │ e │ e │ e │ e │ e ║
+║ 0 │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ 1 │ 1 ║
+║   │   │   │   │   │   │   │   │   │   │ 0 │ 1 ║
+╚═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╝
+
+--- tf.ingest(rows, sample=5): widths from the first 5 rows; row 6 wraps to fit
+╔═══╤═════════╗
+║ n │ reading ║
+╠═══╪═════════╣
+║ 0 │ ok      ║
+╟───┼─────────╢
+║ 1 │ ok      ║
+╟───┼─────────╢
+║ 2 │ ok      ║
+╟───┼─────────╢
+║ 3 │ ok      ║
+╟───┼─────────╢
+║ 4 │ ok      ║
+╟───┼─────────╢
+║ 5 │ ok      ║
+╟───┼─────────╢
+║ 6 │ sensor  ║
+║   │ returne ║
+║   │ d an un ║
+║   │ usually ║
+║   │ long di ║
+║   │ agnosti ║
+║   │ c       ║
+║   │ message ║
+╟───┼─────────╢
+║ 7 │ ok      ║
+╚═══╧═════════╝
+
+--- the same without sample: every row is measured
+╔═══╤══════════════════════════════════════════════════════╗
+║ n │ reading                                              ║
+╠═══╪══════════════════════════════════════════════════════╣
+║ 0 │ ok                                                   ║
+╟───┼──────────────────────────────────────────────────────╢
+║ 1 │ ok                                                   ║
+╟───┼──────────────────────────────────────────────────────╢
+║ 2 │ ok                                                   ║
+╟───┼──────────────────────────────────────────────────────╢
+║ 3 │ ok                                                   ║
+╟───┼──────────────────────────────────────────────────────╢
+║ 4 │ ok                                                   ║
+╟───┼──────────────────────────────────────────────────────╢
+║ 5 │ ok                                                   ║
+╟───┼──────────────────────────────────────────────────────╢
+║ 6 │ sensor returned an unusually long diagnostic message ║
+╟───┼──────────────────────────────────────────────────────╢
+║ 7 │ ok                                                   ║
+╚═══╧══════════════════════════════════════════════════════╝
+
+--- tf.stream(generator, sample=3): rows appear as they are produced
+╔═══╤════════╤══════╗
+║ n │ square │ note ║
+╠═══╪════════╪══════╣
+║ 1 │ 1      │ x    ║
+╟───┼────────┼──────╢
+║ 2 │ 4      │ xx   ║
+╟───┼────────┼──────╢
+║ 3 │ 9      │ xxx  ║
+╟───┼────────┼──────╢
+║ 4 │ 16     │ xxxx ║
+╟───┼────────┼──────╢
+║ 5 │ 25     │ xxxx ║
+║   │        │ x    ║
+╟───┼────────┼──────╢
+║ 6 │ 36     │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xx   ║
+╟───┼────────┼──────╢
+║ 7 │ 49     │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xxxx ║
+║   │        │ xx   ║
+╚═══╧════════╧══════╝
+
+--- 6 chunks: 1 for the header and sample, 4 for the later rows, 1 for the bottom border
+    identical to tf.ingest(rows, sample=3).render(): True
+--- tf.stream() with columns, a type formatter, a row colour and a width limit
+╔════════╤═══════════╗
+║ Event  │ Size      ║
+╠════════╪═══════════╣
+║ upload │ 512.00  B ║
+╟────────┼───────────╢
+║ upload │ 2.00 KB   ║
+╟────────┼───────────╢
+║ [31mupload [0m│ [31m4.66 GB   [0m║
+╟────────┼───────────╢
+║ upload │ 120.56 KB ║
+╚════════╧═══════════╝
+
+--- a stream of one row; an empty stream with columns; an empty stream without
+╔══════╤═════╗
+║ A    │ B   ║
+╠══════╪═════╣
+║ only │ row ║
+╚══════╧═════╝
+╔═══╤═══╗
+║ A │ B ║
+╠═══╪═══╣
+╚═══╧═══╝
+''

@@ -19,7 +19,8 @@ from tableformatter.model import (
 def test_index_accessor_returns_missing_when_absent():
     assert IndexAccessor(1).get(("a", "b")) == "b"
     assert IndexAccessor(5).get(("a",)) is MISSING
-    assert IndexAccessor(0).get(42) is MISSING
+    assert IndexAccessor(0).get(42) == 42 and IndexAccessor(1).get(42) is MISSING  # a plain value is a row of one
+    assert IndexAccessor(0).get(type("Fields", (), {"__init__": lambda self: setattr(self, "a", 1)})()) is MISSING
     assert not MISSING and repr(MISSING) == "MISSING"
 
 

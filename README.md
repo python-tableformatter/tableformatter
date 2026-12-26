@@ -1,265 +1,267 @@
-# tableformatter: tabular data formatter
+# tableformatter: hand it your data, get a table
 [![Latest Version](https://img.shields.io/pypi/v/tableformatter.svg?style=flat-square&label=latest%20stable%20version)](https://pypi.org/project/tableformatter/)
-[![Build status](https://api.travis-ci.com/python-tableformatter/tableformatter.svg?branch=master)](https://travis-ci.com/python-tableformatter/tableformatter)
-[![Appveyor build status](https://img.shields.io/appveyor/ci/anselor/tableformatter.svg?style=flat-square&label=windows%20build)](https://ci.appveyor.com/project/anselor/tableformatter)
-[![Azure Pipelines status](https://dev.azure.com/python-tableformatter/tableformatter/_apis/build/status/python-tableformatter.tableformatter?branch=master)](https://dev.azure.com/python-tableformatter/tableformatter/_build/latest?definitionId=1&branch=master)
-[![codecov](https://codecov.io/gh/python-tableformatter/tableformatter/branch/master/graph/badge.svg)](https://codecov.io/gh/python-tableformatter/tableformatter)
 
-tableformatter is a tabular data formatter allowing printing from both arbitrary tuples of strings or object inspection.
-It converts your data into a string form suitable for pretty-printing as a table.  The goal is to make it quick and easy
-for developers to display tabular data in an aesthetically pleasing fashion.  It provides a simple public API, but allows
-fine-grained control over almost every aspect of how the data is formatted.
-
-Many other modules for formatting tabular data require the developer to create a transition layer to convert their
-objects/data into a structure the formatter can consume.  One relatively novel aspect of tableformatter is the ability to directly
-receive arbitrary Python objects.
-
-[![Screenshot](tf.png)](https://github.com/python-tableformatter/tableformatter/blob/master/tf.png)
-
-
-## Main Features
-- Easy to display simple tables with just one function call when you don't need the fine-grained control
-- Fine-grained control of almost every aspect of how data is formatted when you want it
-- Tables with column headers
-- Flexible grid style
-- Transposed tables with rows and columns swapped
-- Colored output using either [colorama](https://github.com/tartley/colorama) or [colored](https://github.com/dslackw/colored)
-- Good unicode support including for characters which are more than 1 visual character wide
-- Support for Python 3.4+ on Windows, macOS, and Linux
-
-
-## Installation
-```Bash
-pip install tableformatter
-```
-
-
-## Dependencies
-``tableformatter`` depends on the [wcwidth](https://github.com/jquast/wcwidth) module for measuring the width of
-unicode strings rendered to a terminal.
-
-If you wish to use the optional support for color, then at least one of the following two modules must be installed:
-* [colorama](https://github.com/tartley/colorama) - simple cross-platform colored terminal text with about 16 colors
-* [colored](https://github.com/dslackw/colored) - library for color in terminal with 256 colors, macOS and Linux only
-
-If both ``colorama`` and ``colored`` are installed, then ``colored`` will take precedence.
-
-
-## Usage
-For simple cases, you only need to use a single function from this module: ``generate_table``.  The only required argument
-to this function is ``rows`` which is an Iterable of Iterables such as a list of lists or another tabular data type like
-a 2D [numpy](http://www.numpy.org) array.  ``generate_table`` outputs a nicely formatted table:
+tableformatter turns Python data into a formatted text table. You do not have to pick your objects apart first:
+give it a list of dicts, a dict of lists, dataclasses, pydantic models, namedtuples, a DataFrame, a generator of
+your own objects, or a mix of them, and it works out sensible rows and columns. Then adjust whatever the guess
+got wrong: headers, widths, wrapping, alignment, colours, value formatting, grid style.
 
 ```Python
 import tableformatter as tf
 
-rows = [('A1', 'A2', 'A3', 'A4'),
-        ('B1', 'B2\nB2\nB2', 'B3', 'B4'),
-        ('C1', 'C2', 'C3', 'C4'),
-        ('D1', 'D2', 'D3', 'D4')]
-print(tf.generate_table(rows))
-╔════╤════╤════╤════╗
-║ A1 │ A2 │ A3 │ A4 ║
-║ B1 │ B2 │ B3 │ B4 ║
-║    │ B2 │    │    ║
-║    │ B2 │    │    ║
-║ C1 │ C2 │ C3 │ C4 ║
-║ D1 │ D2 │ D3 │ D4 ║
-╚════╧════╧════╧════╝
+people = [{"name": "Alice", "age": 30}, {"name": "Bob", "city": "Rome"}]
+print(tf.generate_table(people, grid_style=tf.FancyGrid()))
+```
+```
+╔═══════╤═════╤══════╗
+║ name  │ age │ city ║
+╠═══════╪═════╪══════╣
+║ Alice │ 30  │      ║
+╟───────┼─────┼──────╢
+║ Bob   │     │ Rome ║
+╚═══════╧═════╧══════╝
 ```
 
-*NOTE: Rendering of tables looks much better in Python than it appears in this Markdown file.*
+[![Screenshot](tf.png)](https://github.com/python-tableformatter/tableformatter/blob/master/tf.png)
 
-See the [simple_text.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/simple_text.py) and
-[simple_object.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/simple_object.py) examples
-for more basic usage.
+## Main features
+- **Guessing.** Most container shapes and most kinds of object become a table with one call.
+- **Self-describing classes.** A class can state its own headers, formatters and column order once, where it is
+  defined. What dataclasses, attrs and pydantic already say about a field is used too.
+- **Formatting control.** Per-column and per-type formatters; widths, wrapping and truncation; alignment; row and
+  cell colours; four grid styles and your own; transposed tables.
+- **Nested data.** Show a nested value as text, flatten it into columns, or draw it as a table inside its cell.
+- **Sizing.** Column widths are measured for you. Fit a table to a width or to the terminal. Measure only a
+  sample of a large table. Stream rows as they arrive.
+- **A table model.** `tf.ingest()` returns a `Table` of columns, rows and cells that you can inspect and change
+  before drawing.
+- **Renderers.** The built-in text renderer, or [Rich](https://github.com/Textualize/rich) as an optional extra.
+- Wide (East Asian) characters, emoji and text that already contains colour codes are measured correctly.
+- Code written for tableformatter 0.1.x keeps working. See [what changed](#upgrading-from-01x).
 
-## Supported Data Types
-The following tabular data types are supported:
-* list of lists or another iterable of iterables
-* two-dimensional NumPy arrays
-* NumPy record arrays (names as columns)
-* pandas.DataFrame
-* list or another iterable of arbitrary non-iterable objects (column specifier required) 
-* list or another iterable of dicts (dict keys iterated through as rows where each key must be a hashable iterable)
-* dict of iterables (keys as columns)
+## Installation
+```Bash
+pip install tableformatter            # the only dependency is wcwidth
+pip install tableformatter[rich]      # with the optional Rich renderer
+```
+Python 3.10 or later. For colour, install [colorama](https://github.com/tartley/colorama) or
+[colored](https://github.com/dslackw/colored); if both are present, `colored` is used.
 
-See the [data_types.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/data_types.py) 
-example for more info.
+## Examples
+The [examples](examples) directory has one runnable program per topic, and what each prints is saved in
+[examples/output](examples/output). Reading them in order is the quickest tour:
 
+| Program | Shows |
+|---|---|
+| `01_hand_it_anything.py` | every input shape and the table it becomes |
+| `02_objects_and_classes.py` | dataclasses, attrs, pydantic, NamedTuples, plain classes, picking columns by name |
+| `03_self_describing_classes.py` | `Annotated[..., tf.Col()]`, field metadata, `@tf.column`, `__tableformatter__` |
+| `04_columns_and_formatting.py` | widths, wrap modes, alignment, formatters, row and cell options |
+| `05_type_formatters.py` | formatting by value type, globally or per table |
+| `06_nested_data.py` | flattening and nested tables |
+| `07_table_model_and_transpose.py` | editing the `Table`, transposing it |
+| `08_grids_and_colors.py` | grid styles, your own grid, colours and palettes |
+| `09_widths_sampling_streaming.py` | fitting to a width, sampling, streaming |
+| `10_rich_renderer.py` | drawing with Rich |
+| `11_legacy_0_1_x_api.py` | the 0.1.x API, still supported |
+| `12_edge_cases.py` | empty, ragged, mixed, misbehaving and self-referencing input |
 
-## Column Headers
-The second argument to ``generate_table`` named ``columns`` is optional and defines a list of column headers to be used.
+## What it guesses
+With no `columns` argument:
+
+| You pass | You get |
+|---|---|
+| a list (or any iterable) of tuples or lists | one row each; positions are columns; no header |
+| a list of dicts | keys are headers; a row without a key has a blank cell |
+| a list of dataclasses, attrs classes, pydantic models, NamedTuples | declared fields are headers, in declared order |
+| a list of other objects | public attributes, then properties |
+| a list of plain values (strings, numbers, dates) | one column |
+| a dict of equal-length lists | a table by columns; keys are headers |
+| a dict with plain values | one row per key: key, value |
+| a dict of dicts or objects | one row per key; the key is a header column |
+| a pandas DataFrame, a numpy array or record array | as it looks |
+| one object, one value | a table with one row |
+| rows of different kinds | one table; columns of the same name are shared |
+
+Guessing is safe: it never calls a method of your objects, a property that raises is a blank cell, and strings
+are never split into characters. `None` is a blank cell. Add your own rules with `tf.register_handler()` (for a
+container type) and `tf.register_inspector()` (for a row type).
+
+## Choosing and formatting columns
+A column is a header string or a `tf.Column`. A plain name selects the dict key or attribute of that name; over
+tuples it is just the header for that position.
 
 ```Python
-cols = ['Col1', 'Col2', 'Col3', 'Col4']
-print(tf.generate_table(rows, cols))
-╔══════╤══════╤══════╤══════╗
-║ Col1 │ Col2 │ Col3 │ Col4 ║
-╠══════╪══════╪══════╪══════╣
-║ A1   │ A2   │ A3   │ A4   ║
-║ B1   │ B2   │ B3   │ B4   ║
-║      │ B2   │      │      ║
-║      │ B2   │      │      ║
-║ C1   │ C2   │ C3   │ C4   ║
-║ D1   │ D2   │ D3   │ D4   ║
-╚══════╧══════╧══════╧══════╝
+columns = [
+    tf.Column("Item", width=10, wrap_mode=tf.WrapMode.TRUNCATE_END),
+    tf.Column("Stock", formatter=tf.FormatCommas(), cell_halign=tf.ColumnAlignment.AlignRight),
+    tf.Column("Price", formatter=lambda price: f"${price:,.2f}", cell_halign=tf.ColumnAlignment.AlignRight),
+    tf.Column("Notes", width=28, wrap_mode=tf.WrapMode.WRAP_WITH_INDENT, wrap_prefix="  "),
+]
+print(tf.generate_table(rows, columns, grid_style=tf.FancyGrid()))
+```
+```
+╔════════════╤═══════════╤═══════════╤══════════════════════════════╗
+║ Item       │ Stock     │ Price     │ Notes                        ║
+╠════════════╪═══════════╪═══════════╪══════════════════════════════╣
+║ Widget     │ 1,234,567 │     $0.50 │ A small part used in the     ║
+║            │           │           │   assembly of larger parts,  ║
+║            │           │           │   shipped in boxes of twelve ║
+╟────────────┼───────────┼───────────┼──────────────────────────────╢
+║ Sprocket   │        98 │    $12.25 │ Toothed wheel                ║
+╟────────────┼───────────┼───────────┼──────────────────────────────╢
+║ Flux capa… │         3 │ $1,955.11 │ Requires 1.21 gigawatts      ║
+╚════════════╧═══════════╧═══════════╧══════════════════════════════╝
 ```
 
-## Grid Style
-The third argument to ``generated`` table named ``grid_style`` is optional and specifies how the table lines are drawn.
+`tf.Column` options: `header`, `width` (maximum), `min_width`, `attrib` (the attribute or key to read; a method
+named here is called), `obj_formatter` (a function of the whole row object), `formatter` (a function of the
+value), `wrap_mode`, `wrap_prefix`, `cell_padding`, `cell_halign`, `cell_valign`, `header_halign`,
+`header_valign`, `nesting`, `style`.
 
-Supported grid sytles are:
+Wrap modes: `WRAP`, `WRAP_WITH_INDENT`, `TRUNCATE_END`, `TRUNCATE_FRONT`, `TRUNCATE_MIDDLE`, `TRUNCATE_HARD`.
 
-* **AlternatingRowGrid** - generates alternating black/gray background colors for rows to conserve vertical space (defalt)
-* **FancyGrid** - fancy table with grid lines dividing rows and columns
-* **SparseGrid** - sparse grid with no lines at all to conserve both vertical and horizontal space
+Rows: wrap a row in `tf.Row(..., text_color=...)`, or pass `row_tagger=function` to decide per row.
 
+### Formatting by type
 ```Python
-print(tf.generate_table(rows, grid_style=tf.FancyGrid()))
-╔════╤════╤════╤════╗
-║ A1 │ A2 │ A3 │ A4 ║
-╟────┼────┼────┼────╢
-║ B1 │ B2 │ B3 │ B4 ║
-║    │ B2 │    │    ║
-║    │ B2 │    │    ║
-╟────┼────┼────┼────╢
-║ C1 │ C2 │ C3 │ C4 ║
-╟────┼────┼────┼────╢
-║ D1 │ D2 │ D3 │ D4 ║
-╚════╧════╧════╧════╝
+tf.register_formatter(datetime.datetime, lambda d: d.strftime("%d %b %H:%M"))   # every table
+table.formatters[decimal.Decimal] = lambda d: f"{d:,.2f}"                       # this table only
+```
+For each cell the first of these that exists is used: the cell's formatter, the column's formatter, the table's
+formatter for the value's type, the global formatter for the type, the nesting mode, `str()`. A formatter for a
+class serves its subclasses; the most specific class wins. `tf.FormatBytes()` and `tf.FormatCommas()` are
+included.
+
+## Self-describing classes
+```Python
+@dataclasses.dataclass
+class File:
+    name: Annotated[str, tf.Col("File name", width=16, wrap_mode=tf.WrapMode.TRUNCATE_MIDDLE)]
+    size: Annotated[int, tf.Col("Size", formatter=tf.FormatBytes(), align=tf.ColumnAlignment.AlignRight)]
+    owner: str = dataclasses.field(default="root", metadata={"tableformatter": {"header": "Owner"}})
+    checksum: str = dataclasses.field(default="", repr=False)      # hidden, as from repr()
+
+    @property
+    @tf.column("Kind")
+    def kind(self):
+        return self.name.rsplit(".", 1)[-1]
+
+print(tf.generate_table(files, grid_style=tf.FancyGrid()))
+```
+```
+╔══════════════════╤═══════════╤═══════╤══════╗
+║ File name        │      Size │ Owner │ Kind ║
+╠══════════════════╪═══════════╪═══════╪══════╣
+║ annual … v3.pdf  │   3.24 MB │ root  │ pdf  ║
+╟──────────────────┼───────────┼───────┼──────╢
+║ notes.txt        │ 812.00  B │ eric  │ txt  ║
+╚══════════════════╧═══════════╧═══════╧══════╝
 ```
 
+- `Annotated[T, tf.Col(...)]` on a field. `tf.Col` options: `header`, `formatter`, `align`, `header_align`,
+  `width`, `min_width`, `wrap_mode`, `nesting`, `hidden`, `order`, `description`.
+- Field metadata under the key `"tableformatter"` (dataclasses and attrs `metadata`, pydantic
+  `json_schema_extra`): the same options as a plain dict, so the module need not import tableformatter.
+- `@tf.column("Header", ...)` on a property or a method without arguments.
+- A class attribute `__tableformatter__ = {"include": [...], "exclude": [...], "order": [...],
+  "columns": {name: options}, "row": {"text_color": colour_or_function}}`. Annotate it `ClassVar[dict]` in a
+  dataclass.
+- Standard signals are read as well: `repr=False`, pydantic `title`, `description`, `exclude` and computed
+  fields, `__match_args__`, class annotations.
 
-## Transposed Tables
-Normally the "rows" are displayed left-to-right and "columns" are displayed up-to-down.  However, if you want to transpose
-this and print "rows" up-to-down and "columns" left-to-right then that is easily done using the fourth (optional) argument
-to ``generate_table``:
+Columns given at the call win over all of these. `tf.ingest(..., annotations=False, standard_signals=False,
+properties=False)` turns each source off.
 
+## Nested data
 ```Python
-print(tf.generate_table(rows, cols, transpose=True))
-╔══════╦════╤════╤════╤════╗
-║ Col1 ║ A1 │ B1 │ C1 │ D1 ║
-║ Col2 ║ A2 │ B2 │ C2 │ D2 ║
-║      ║    │ B2 │    │    ║
-║      ║    │ B2 │    │    ║
-║ Col3 ║ A3 │ B3 │ C3 │ D3 ║
-║ Col4 ║ A4 │ B4 │ C4 │ D4 ║
-╚══════╩════╧════╧════╧════╝
+tf.Column("address", nesting="flatten")    # address.city, address.zip become columns
+tf.Column("address", nesting="nested")     # a table inside the cell
+table.nesting_depth = 1                    # nest every container value, to this depth
+table.flatten(column)                      # flatten after the fact; returns the new columns
 ```
-
-
-## Column Formatting
-For rich column formatting, instead of passing a simple iterable to the 2nd argument of ``generate_table``, an iterable
-of ``tableformatter.Column`` objects can be passed.  The ``Column`` class has the following attributes, all of which are
-optional other than the first:
-
-| Attribute name | Description |
-| -------------- | ----------- |
-| col_name       | Column name to display
-| width          | Number of displayed terminal characters. Unicode wide characters count as 2 displayed characters.
-| attrib         | The name of the object attribute to look up for cell contents on this column
-| wrap_mode      | Defines how to handle long cells that must be wrapped or truncated
-| wrap_prefix    | String to display at the beginning of each wrapped line in a cell
-| cell_padding   | Number of padding spaces to the left and right of each cell
-| header_halign  | Horizontal alignment of the column header
-| header_valign  | Vertical alignment of the column header
-| cell_halign    | Horizontal alignment of the cells in this column
-| cell_valign    | Vertical alignment of the cells in this column
-| formatter      | Callable that can process the value in this column for display
-| obj_formatter  | Callable that processes the row object to generate content for this column
-
-See the [columns.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/columns.py) example
-for a demonstration for how all of these options can be used.
-
-### Column Alignment
-You can override both the horizontal and vertical alignment.  This can be done separately for the column header versus
-the cell contents.
-
-Possible alignments are all elements within the ``ColumnAlignment`` enum class: 
-* Horizontal alignments:
-    * AlignLeft (*default*)
-    * AlignCenter
-    * AlignRight
-* Vertical alignments:
-    * AlignTop (*default*)
-    * AlignBottom
-    
-```Python
-columns = (tf.Column('Col1', cell_halign=tf.ColumnAlignment.AlignLeft),
-           tf.Column('Col2', cell_halign=tf.ColumnAlignment.AlignRight),
-           tf.Column('Col3', cell_halign=tf.ColumnAlignment.AlignCenter),
-           tf.Column('Col4', cell_valign=tf.ColumnAlignment.AlignBottom))
-print(tf.generate_table(rows, columns))
-╔══════╤══════╤══════╤══════╗
-║ Col1 │ Col2 │ Col3 │ col4 ║
-╠══════╪══════╪══════╪══════╣
-║ A1   │   A2 │  A3  │ A4   ║
-║ B1   │   B2 │  B3  │      ║
-║      │   B2 │      │      ║
-║      │   B2 │      │ B4   ║
-║ C1   │   C2 │  C3  │ C4   ║
-║ D1   │   D2 │  D3  │ D4   ║
-╚══════╧══════╧══════╧══════╝
-```    
-   
-### Number Formatting
-The ``formatter`` attribute of the ``Column`` class accepts an arbitrary callable which accepts a single argument containing
-the cell contents for that column and returns a string with the contents formatted in the
-desired format.  There are a couple callable classes built into ``tableformatter`` to help
-formatting numbers:
-* FormatBytes - formats a value in bytes into a human readable string
-* FormatCommas - Formats a number with comma separators
-
-```Python
-rows = [(None, None),
-        ('123', '123'),
-        (123, 123),
-        (12345, 12345),
-        (12345678, 12345678),
-        (1234567890, 1234567890),
-        (1234567890123, 1234567890123)]
-cols = (tf.Column('First', width=20, formatter=tf.FormatBytes(), cell_halign=tf.ColumnAlignment.AlignRight),
-        tf.Column('Second', formatter=tf.FormatCommas(), cell_halign=tf.ColumnAlignment.AlignRight))
-print(tf.generate_table(rows, cols))
-╔═══════════╤═══════════════════╗
-║ First     │ Second            ║
-╠═══════════╪═══════════════════╣
-║           │                   ║
-║ 123.00  B │               123 ║
-║ 123.00  B │               123 ║
-║  12.06 KB │            12,345 ║
-║  11.77 MB │        12,345,678 ║
-║   1.15 GB │     1,234,567,890 ║
-║   1.12 TB │ 1,234,567,890,123 ║
-╚═══════════╧═══════════════════╝
 ```
-
-See the [cmd2_tables.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/formatters.py) example
-for examples of how custom formatter functions can be used.
-
-
-## Color
-If either ``colorama`` or ``colored`` is installed, then ``tableformatter`` has support for altering both the foreground
-and background color of cell contents.
-
-### Alternating background row color
-It is trivial to alternate the background color of each row as follows:
-```Python
-from colorama import Back
-print(generate_table(rows, cols, grid_style=tf.AlternatingRowGrid(Back.GREEN, Back.BLUE)))
+╔══════╤══════════════╤═══════════════════╗
+║ id   │ customer     │ items             ║
+╠══════╪══════════════╪═══════════════════╣
+║ 1001 │ name ║ Ann   │ sku │ qty │ price ║
+║      │ tier ║ gold  │ ────┼─────┼────── ║
+║      │              │ W-1 │ 2   │ 9.5   ║
+║      │              │ S-9 │ 1   │ 120.0 ║
+╟──────┼──────────────┼───────────────────╢
+║ 1002 │ name ║ Bo    │ sku │ qty │ price ║
+║      │ tier ║ basic │ ────┼─────┼────── ║
+║      │              │ W-1 │ 12  │ 9.5   ║
+╚══════╧══════════════╧═══════════════════╝
 ```
-See the [cmd2_tables.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/cmd2_tables.py) or 
-[color.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/color.py) examples for more 
-complete examples.
+The default is `str()` of the value. Depth is a bound, so data that contains itself is safe.
 
-### Dynamically setting cell color based on cell contents
-The 5th argument to ``generate_table`` is **row_tagger** and it expects a callable which accepts a single argument for
-the row contents and returns a dictionary of row options for that row which can
-be used to set the foreground and/or background color of all cells in that row.
+## The table model
+```Python
+table = tf.ingest(data, columns=None)     # the same guessing as generate_table, but returns a Table
+table.columns[0].header = "Server"
+table.columns[2].formatter = tf.FormatBytes()
+table.rows.sort(key=lambda row: row.item["memory"])
+table.rows[0].style = tf.Style(text_color=tf.TableColors.TEXT_COLOR_RED)
+table.rows[0].cell(table.columns[1]).style = tf.Style(cell_halign=tf.ColumnAlignment.AlignRight)
+table.style = tf.Style(max_width=30)       # options for every column
+table.show_header = False                  # None (automatic), True or False
+table.row_header = True                    # draw the first column as headers
+print(table.transpose().render())          # a new Table with rows and columns swapped
+```
+Style precedence, most specific first: cell, row, column, table, built-in defaults. `tf.generate_table(...,
+transpose=True)` is the one-call form of transposing.
 
-See the ``high_density_tuples`` function in the [cmd2_tables.py](https://github.com/python-tableformatter/tableformatter/blob/master/examples/cmd2_tables.py)
-example for a demonstration of how to use this feature.
+## Widths, sampling and streaming
+```Python
+table.max_table_width = 80                               # the widest columns are narrowed first, and wrap
+table.render(tf.BuiltinRenderer(width="terminal"))       # or a number; overrides the table's setting
 
+tf.ingest(rows, sample=100)                              # measure the first 100 rows only
 
+for chunk in tf.stream(row_source, sample=20):           # draw rows as they arrive
+    sys.stdout.write(chunk)
+```
+`tf.stream()` reads the first `sample` rows to settle the columns and widths, draws them, then draws each later
+row at once. A later value that is wider wraps or is truncated; a key first seen after the sample is not a
+column. The chunks joined together are exactly the sampled render.
 
+## Grids and colours
+`tf.AlternatingRowGrid()` (the default: shaded alternate rows), `tf.FancyGrid()`, `tf.SparseGrid()`,
+`tf.InnerGrid()`; subclass `tf.Grid` for your own. Pass one as `grid_style=`, or call
+`tf.set_default_grid(grid)`.
+
+Colours are escape-sequence strings. `tf.TableColors.TEXT_COLOR_RED` (and `_GREEN`, `_BLUE`, `_YELLOW`,
+`_WHITE`) come from the installed colour library; choose it with `tf.TableColors.set_color_library("colorama")`
+(or `"colored"`, `"none"`). For one renderer only: `tf.BuiltinRenderer(grid=..., palette="none")` or
+`palette=tf.Palette(...)`.
+
+## Rich
+```Python
+print(table.render(tf.RichRenderer(box=rich.box.ROUNDED)))    # a string
+console.print(tf.to_rich(table, title="People"))              # a rich.table.Table for your own Console
+```
+Headers, alignment, widths, truncation, formatters, row colours and nested tables carry over. Rich has no
+equivalent of the built-in grid classes (use its `box`), the wrap indent prefix, front or middle truncation, or
+`sample`. `import tableformatter` never imports Rich.
+
+## Upgrading from 0.1.x
+The 0.1.x API is unchanged: `generate_table()`, `Column`, `(name, options)` tuples with `COL_OPT_*` keys, `Row`,
+row taggers, `use_attribs`, and the `TableFormatter` class. Calls that pass `columns` draw what they drew
+before. The 0.1.x example programs are kept in [examples/legacy_api](examples/legacy_api).
+
+With **no columns given**, these inputs are now read differently, on purpose:
+
+| Input | 0.1.x | 2.0 |
+|---|---|---|
+| list of dicts | keys shown as cell values, no header | keys as headers, values in cells |
+| list of namedtuples | positions, no header | field names as headers |
+| list of strings | one character per column | one value column |
+| dict of strings | keys as columns, one character per row | key/value rows |
+| dict of unequal-length lists | keys as columns, short ones padded | one row per key |
+
+And a plain column name now selects the dict key or attribute of that name when any row has it (0.1.x treated
+names as labels for positions). The full list of differences is in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+MIT. See [LICENSE](LICENSE).

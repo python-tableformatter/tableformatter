@@ -1,0 +1,55 @@
+--- the class describes its own columns
+╔══════════════════╤═══════════╤═══════╤══════╤══════╗
+║ File name        │      Size │ Owner │ Kind │ Big? ║
+╠══════════════════╪═══════════╪═══════╪══════╪══════╣
+║ annual … v3.pdf  │   3.24 MB │ root  │ pdf  │ yes  ║
+╟──────────────────┼───────────┼───────┼──────┼──────╢
+║ notes.txt        │ 812.00  B │ eric  │ txt  │      ║
+╚══════════════════╧═══════════╧═══════╧══════╧══════╝
+
+--- annotations=False and standard_signals=False show the raw fields
+╔═════════════════════════════════╤═════════╤═══════╤══════════╤═══════╗
+║ name                            │ size    │ owner │ checksum │ inode ║
+╠═════════════════════════════════╪═════════╪═══════╪══════════╪═══════╣
+║ annual-report-2026-final-v3.pdf │ 3400000 │ root  │ 9f86d081 │ 0     ║
+╟─────────────────────────────────┼─────────┼───────┼──────────┼───────╢
+║ notes.txt                       │ 812     │ eric  │ 9f86d081 │ 0     ║
+╚═════════════════════════════════╧═════════╧═══════╧══════════╧═══════╝
+
+--- naming a hidden field at the call shows it; class options still apply to named fields
+╔══════════════════╤═══════════╤══════════╗
+║ name             │      size │ checksum ║
+╠══════════════════╪═══════════╪══════════╣
+║ annual … v3.pdf  │   3.24 MB │ 9f86d081 ║
+╟──────────────────┼───────────┼──────────╢
+║ notes.txt        │ 812.00  B │ 9f86d081 ║
+╚══════════════════╧═══════════╧══════════╝
+
+--- __tableformatter__: order, exclude, per-column options, and a row colour chosen per item (late = red)
+╔════════════╤═══════╤═══════╗
+║ title      │ Hours │ late  ║
+╠════════════╪═══════╪═══════╣
+║ Write docs │     3 │ False ║
+╟────────────┼───────┼───────╢
+║ [31mShip 2.0   [0m│ [31m   12 [0m│ [31mTrue  [0m║
+╚════════════╧═══════╧═══════╝
+
+--- __tableformatter__ = {'include': [...]}
+╔════════════╤═══════╗
+║ title      │ late  ║
+╠════════════╪═══════╣
+║ Write docs │ False ║
+╟────────────┼───────╢
+║ Ship 2.0   │ True  ║
+╚════════════╧═══════╝
+
+--- pydantic: title -> header, repr=False hidden, computed fields included
+╔════╤═════════════════╤═════════╤═════════════╗
+║ ID │ email           │ Quota   │ domain      ║
+╠════╪═════════════════╪═════════╪═════════════╣
+║ 1  │ ann@example.com │ 5.00 GB │ example.com ║
+╟────┼─────────────────┼─────────┼─────────────╢
+║ 2  │ bo@example.org  │ 5.00 GB │ example.org ║
+╚════╧═════════════════╧═════════╧═════════════╝
+
+    the description is kept on the column: 'Primary key'

@@ -78,7 +78,10 @@ class _Attribute:
 def _positional(item: Any) -> Any:
     """What 0.1.x enumerated: the entry itself when it can be indexed, else its iteration (e.g. a dict's keys)."""
     if isinstance(item, Mapping) or not hasattr(type(item), '__getitem__'):
-        return tuple(item)
+        try:
+            return tuple(item)
+        except TypeError:
+            return ()  # an object that is neither indexable nor iterable has no positions (0.1.x crashed here)
     return item
 
 
@@ -171,7 +174,11 @@ def column_from_spec(spec: Any, position: int, *, use_attribs: bool, overrides: 
         accessor = _Position(position)
 
     formatter = options.get(COL_OPT_FIELD_FORMATTER)
-    return Column(header, accessor=accessor, formatter=formatter if callable(formatter) else None, style=style)
+    column = Column(header, accessor=accessor, formatter=formatter if callable(formatter) else None, style=style)
+    if isinstance(spec, Column):  # what 2.0 added to Column has no 0.1.x option key: carry it over as it is
+        column.nesting = spec.nesting
+        column.description = spec.description
+    return column
 
 
 def legacy_table(rows: Any,

@@ -218,3 +218,20 @@ def test_class_info_is_cached_and_columns_are_copies():
     first.columns[0].header = "changed"
     assert tf.ingest([File("n", 1)]).columns[0].header == "Owner"
     assert describe.class_info(File) is describe.class_info(File)
+
+
+def test_generate_table_named_columns_take_the_class_options():
+    import dataclasses
+    from typing import Annotated
+
+    from tableformatter import compat
+
+    @dataclasses.dataclass
+    class Sized:
+        label: str
+        size: Annotated[int, tf.Col("Size", formatter=tf.FormatBytes())]
+
+    out = compat.generate_table([Sized("a", 2048)], ["size", "label"], grid_style=tf.FancyGrid())
+    assert out.splitlines()[1] == "║ size    │ label ║" and "2.00 KB" in out
+    out = compat.generate_table([Sized("a", 2048)], [tf.Column("S", attrib="size")], grid_style=tf.FancyGrid())
+    assert "2.00 KB" in out

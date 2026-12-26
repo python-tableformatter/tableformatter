@@ -61,3 +61,13 @@ def test_table_colors_global_still_works():
         assert colorama.Style.BRIGHT in tf.ingest([("a",)], columns=["H"]).render()
     finally:
         tf.TableColors.set_color_library("none")
+
+
+def test_an_escape_code_colour_is_reset_even_when_the_palette_has_no_reset():
+    table = tf.ingest([tf.Row("a", "x", text_color="\x1b[31m"), tf.Row("b", "y", text_color="<plain marker>")],
+                      columns=["A", "B"])
+    out = table.render(tf.BuiltinRenderer(grid=tf.FancyGrid(), palette=tf.Palette()))
+    assert "│ \x1b[31mx \x1b[0m║" in out  # the colour would otherwise run on into the border and the next lines
+    assert "│ <plain marker>y ║" in out   # text that is not an escape sequence has nothing to reset
+    out = table.render(tf.BuiltinRenderer(grid=tf.FancyGrid(), palette=tf.Palette(reset="<R>")))
+    assert "│ \x1b[31mx <R>║" in out

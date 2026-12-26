@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from .. import describe
-from ..model import AttrAccessor, Column, IndexAccessor, KeyAccessor, ScalarAccessor, is_record, is_scalar
+from ..model import AttrAccessor, Column, KeyAccessor, PositionAccessor, ScalarAccessor, is_record, is_scalar
 
 
 class ItemInspector(Protocol):
@@ -123,7 +123,7 @@ _POSITIONS: list[Column] = []
 
 def _positions(count: int) -> list[Column]:
     while len(_POSITIONS) < count:
-        _POSITIONS.append(Column(None, accessor=IndexAccessor(len(_POSITIONS))))
+        _POSITIONS.append(Column(None, accessor=PositionAccessor(len(_POSITIONS))))
     return _POSITIONS[:count]
 
 

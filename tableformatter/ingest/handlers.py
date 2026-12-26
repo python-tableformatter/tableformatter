@@ -75,13 +75,13 @@ class RecordHandler:
 
 
 class ObjectHandler:
-    """Anything that is not a container: a table with one row."""
+    """Anything that is not a container: a table with one row. None is no data: an empty table."""
 
     def matches(self, data: Any) -> bool:
         return True
 
     def extract(self, data: Any) -> Extracted:
-        return Extracted([data])
+        return Extracted([] if data is None else [data])
 
 
 class DataFrameHandler:

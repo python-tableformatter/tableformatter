@@ -3,7 +3,7 @@ import pytest
 import tableformatter as tf
 from tableformatter.ingest import register_handler, register_inspector, unregister_handler, unregister_inspector
 from tableformatter.ingest.handlers import Extracted
-from tableformatter.model import MISSING, CallableAccessor, Column, IndexAccessor
+from tableformatter.model import MISSING, CallableAccessor, Column, IndexAccessor, PositionAccessor
 
 
 def values(table):
@@ -12,7 +12,7 @@ def values(table):
 
 def test_list_of_tuples_positional_columns_no_header():
     t = tf.ingest([("a", 1), ("b", 2)])
-    assert [c.accessor for c in t.columns] == [IndexAccessor(0), IndexAccessor(1)]
+    assert [c.accessor for c in t.columns] == [PositionAccessor(0), PositionAccessor(1)]
     assert values(t) == [["a", 1], ["b", 2]]
     assert t.header_visible() is False
 
@@ -76,7 +76,7 @@ def test_per_call_and_registered_handlers_take_precedence():
 
 def test_string_rows_with_explicit_columns_are_not_split_into_characters():
     t = tf.ingest(["ab", b"cd"], columns=["X", "Y"])
-    assert values(t) == [[MISSING, MISSING], [MISSING, MISSING]]
+    assert values(t) == [["ab", MISSING], [b"cd", MISSING]]  # each string is one value, in the first column
 
 
 def test_legacy_column_specs_get_a_clear_error():

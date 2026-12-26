@@ -91,6 +91,9 @@ class BuiltinRenderer:
         return '\n'.join(lines)
 
 
+ANSI_RESET = '\x1b[0m'
+
+
 class _Drawing:
     """Draws one layout. `first_row` is the table-wide index of the layout's first row (for streamed batches)."""
 
@@ -203,7 +206,8 @@ class _Drawing:
                 out.append(color + text if colorize else text)
                 out.append(pad)
                 if colorize:
-                    out.append(self.palette.reset)
+                    # With no colour library the palette has no reset; an escape-code colour still must end here.
+                    out.append(self.palette.reset or (ANSI_RESET if '\x1b' in color else ''))
             if grid.border_right:
                 out.append(grid.border_right_span(row_index))
             out.append('\n')
