@@ -33,6 +33,29 @@ def whitespace_text():
 
 
 # Test text wrapping
+def test_color_across_words():
+    red, reset = '\x1b[31m', '\x1b[0m'
+    text = red + 'foo bar' + reset + ' baz'
+    assert tf._text_wrap(text, width=3) == [red + 'foo' + reset, red + 'bar' + reset, 'baz']
+
+
+def test_color_changes_at_wrap():
+    red, blue, reset = '\x1b[31m', '\x1b[34m', '\x1b[0m'
+    text = red + 'one' + reset + ' ' + blue + 'two' + reset
+    assert tf._text_wrap(text, width=3) == [red + 'one' + reset, blue + 'two' + reset]
+
+
+def test_color_does_not_bleed_into_next_cell():
+    red, reset = '\x1b[31m', '\x1b[0m'
+    assert tf._text_wrap(red + 'foo bar', width=3) == [red + 'foo' + reset, red + 'bar' + reset]
+
+
+def test_color_inside_long_word():
+    color, reset = '\x1b[38;2;255;0;0m', '\x1b[0m'
+    text = 'a' + color + 'bcdef' + reset
+    assert tf._text_wrap(text, width=3) == ['a' + color + 'bc' + reset, color + 'def' + reset]
+
+
 def test_empty_wrap(empty_text):
     expected = []
     wrapped = tf._text_wrap(empty_text)

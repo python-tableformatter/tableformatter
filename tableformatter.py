@@ -37,6 +37,7 @@ except ImportError:
 
 
 ANSI_ESCAPE_RE = re.compile(r'\x1b[^m]*m')
+SGR_RE = re.compile(r'\x1b\[[0-9;:]*m')
 TAB_WIDTH = 4
 __version__ = '0.1.4'
 ELLIPSIS = '…'
@@ -53,7 +54,46 @@ def _text_wrap(text: str, width: int=70) -> List[str]:
     wrapping behaviour.
     """
     w = _TableTextWrapper(width=width)
-    return w.wrap(text)
+    if not SGR_RE.search(text):
+        return w.wrap(text)
+
+    # Wrap only the visible text so even a split within a word leaves
+    # the control sequences intact. Record their offsets in that text.
+    text = w._munge_whitespace(_translate_tabs(text))
+    codes = {}
+    removed = 0
+    for match in SGR_RE.finditer(text):
+        codes.setdefault(match.start() - removed, []).append(match.group())
+        removed += len(match.group())
+    plain = SGR_RE.sub('', text)
+    lines = w.wrap(plain)
+
+    active = []
+    offset = 0
+    for idx, line in enumerate(lines):
+        # TextWrapper may have dropped whitespace between these lines.
+        start = plain.index(line, offset)
+        end = start + len(line)
+        parts = []
+        # Include trailing resets on the final line.
+        stop = len(plain) + 1 if idx == len(lines) - 1 else end
+        for pos in range(offset, stop):
+            for code in codes.get(pos, ()):
+                if pos > start:
+                    parts.append(code)
+                if code in ('\x1b[m', '\x1b[0m'):
+                    active.clear()
+                else:
+                    active.append(code)
+            if pos == start:
+                parts.extend(active)
+            if start <= pos < end:
+                parts.append(plain[pos])
+        if active:
+            parts.append('\x1b[0m')
+        lines[idx] = ''.join(parts)
+        offset = end
+    return lines
 
 
 def _wcswidth(text):
