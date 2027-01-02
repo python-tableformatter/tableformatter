@@ -69,6 +69,13 @@ def _case(rng):
                 options["formatter"] = _none_marker
         columns.append(tfmt.Column(f"Header {i}" if rng.random() < 0.7 else "H", **options))
 
+    # 0.1.x truncated by character count, so wide characters overflowed their column; 2.0 truncates by display
+    # width on purpose. Keep wide text out of truncating columns, where the two are meant to differ.
+    for i, column in enumerate(columns):
+        if column.style.wrap_mode not in (None, WrapMode.WRAP, WrapMode.WRAP_WITH_INDENT):
+            for values in rows:
+                values[i] = "word" if values[i] == "日本語" else values[i]
+
     entries = []
     for values in rows:
         if not use_objects and rng.random() < 0.2:

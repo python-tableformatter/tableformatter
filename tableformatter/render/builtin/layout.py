@@ -209,13 +209,33 @@ def _fit_line(line: str, line_max: int, wrap_mode: WrapMode | None, wrap_prefix:
     if wrap_mode == WrapMode.WRAP_WITH_INDENT:
         return TableTextWrapper(width=line_max, subsequent_indent=wrap_prefix).wrap(line)
     if wrap_mode == WrapMode.TRUNCATE_END:
-        return [line[:(line_max - ansi_wcswidth(ELLIPSIS))] + ELLIPSIS]
+        return [_head(line, line_max - ansi_wcswidth(ELLIPSIS)) + ELLIPSIS]
     if wrap_mode == WrapMode.TRUNCATE_FRONT:
-        return [ELLIPSIS + line[line_length - line_max + ansi_wcswidth(ELLIPSIS):]]
+        return [ELLIPSIS + _tail(line, line_max - ansi_wcswidth(ELLIPSIS))]
     if wrap_mode == WrapMode.TRUNCATE_MIDDLE:
         ell_len = ansi_wcswidth(ELLIPSIS) + 2
         half = (line_max - ell_len) // 2
-        return [line[:half] + ' ' + ELLIPSIS + ' ' + line[line_length - half:]]
+        return [_head(line, half) + ' ' + ELLIPSIS + ' ' + _tail(line, half)]
     if wrap_mode == WrapMode.TRUNCATE_HARD:
-        return [line[:line_max]]
+        return [_head(line, line_max)]
     return text_wrap(line, width=line_max)
+
+
+def _head(line: str, width: int) -> str:
+    """The longest start of the line that fits the width. Plain text is sliced, exactly as 0.1.x did."""
+    if line.isascii() or display_width(line[:max(width, 0)]) <= width:
+        return line[:width]
+    end = 0
+    while end < len(line) and display_width(line[:end + 1]) <= width:
+        end += 1
+    return line[:end]
+
+
+def _tail(line: str, width: int) -> str:
+    """The longest end of the line that fits the width. Plain text is sliced, exactly as 0.1.x did."""
+    if line.isascii():
+        return line[display_width(line) - width:]
+    start = len(line)
+    while start > 0 and display_width(line[start - 1:]) <= width:
+        start -= 1
+    return line[start:]

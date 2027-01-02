@@ -270,3 +270,13 @@ def test_a_row_wrapping_one_dict_or_object_is_read_by_name_through_generate_tabl
     out = compat.generate_table(rows, ["host", "cpu"], grid_style=GRID)
     assert "<R>web-1" in out and "<R>0.4" in out and "║ web-2 │ 0.9 ║" in out and "<G>db-1" in out
     assert "<R>7" in compat.generate_table([tfmt.Row(7, text_color="<R>")], ["n"], grid_style=GRID)
+
+
+@pytest.mark.parametrize("mode", [tfmt.WrapMode.TRUNCATE_END, tfmt.WrapMode.TRUNCATE_FRONT, tfmt.WrapMode.TRUNCATE_HARD,
+                                  tfmt.WrapMode.TRUNCATE_MIDDLE])
+def test_truncation_counts_wide_characters_by_display_width(mode):
+    from wcwidth import wcswidth
+    column = tfmt.Column("t", width=10, wrap_mode=mode)
+    lines = tfmt.ingest([["日本語のテキストはとても長いです"]], columns=[column]).render().splitlines()
+    assert len({wcswidth(line) for line in lines}) == 1, lines
+    assert any(char in lines[3] for char in "日本語です"), lines[3]
