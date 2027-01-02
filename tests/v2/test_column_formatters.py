@@ -150,3 +150,23 @@ def test_an_index_accessor_with_a_key_is_blank_for_list_rows():
 
     table = tfmt.ingest([Record(), ["a", "b"]], [tfmt.Column("Name", accessor=tfmt.IndexAccessor("name"))])
     assert [row[0].strip() for row in body(table)] == ["x", ""]
+
+
+def test_numpy_numbers_loose_in_rows_are_aligned_like_python_numbers():
+    numpy = pytest.importorskip("numpy")
+    rows = [{"n": numpy.int64(5), "f": numpy.float32(1.5)}, {"n": numpy.int64(1234), "f": numpy.float64(22.25)},
+            {"n": 7, "f": 3}]
+    assert body(tfmt.ingest(rows)) == [["   5", " 1.5 "], ["1234", "22.25"], ["   7", " 3   "]]
+
+
+def test_numpy_bools_are_not_numbers():
+    numpy = pytest.importorskip("numpy")
+    assert [row[0] for row in body(tfmt.ingest([{"b": numpy.bool_(True)}, {"b": numpy.bool_(False)}]))] == ["True ", "False"]
+
+
+def test_numbers_written_in_wide_digits_line_up_by_what_they_take_on_screen():
+    column = tfmt.Column("n", formatter=tfmt.AlignDecimal())
+    twelve_and_a_half, thousand = "\uff11\uff12.\uff15", "\uff11\uff10\uff10\uff10"  # full-width digits: two cells each
+    rows = [(twelve_and_a_half,), ("3.25",), (thousand,)]
+    assert [row[0] for row in body(tfmt.ingest(rows, [column]))] == [
+        "    " + twelve_and_a_half, "       3.25", thousand + "   "]

@@ -326,3 +326,14 @@ def test_a_sampled_table_measures_only_the_sample_even_for_plain_text():
     table = tfmt.ingest([("ab",), ("abcdefgh",)], ["x"], sample=1)
     lines = table.render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette="none")).splitlines()
     assert lines[3] == "║ ab ║" and lines[5:8] == ["║ ab ║", "║ cd ║", "║ ef ║"]
+
+
+def test_a_header_that_is_not_text_is_shown_as_text():
+    table = tfmt.ingest([(1, 2)], [tfmt.Column(5), tfmt.Column(2.5)])
+    assert table.columns[0].header == "5"
+    assert table.render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette="none")).splitlines()[1] == "║ 5 │ 2.5 ║"
+    table.columns[0].header = 7
+    assert table.columns[0].header == "7"
+    assert "║ 7 │" in table.render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette="none"))
+    table.columns[0].header = None
+    assert table.columns[0].header is None

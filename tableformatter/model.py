@@ -419,7 +419,6 @@ class Column:
         self.description = description
         """What the column means. Kept for tools and other renderers; not drawn in a grid."""
         self.header = header
-        """None means the column has no meaningful header (for example a tuple position)."""
         self.accessor = accessor
         self.formatter = formatter
         """Receives the cell value and returns its text."""
@@ -434,6 +433,16 @@ class Column:
         for name, value in given.items():
             if value is not None:
                 setattr(self.style, name, value)
+
+    @property
+    def header(self) -> str | None:
+        """None means the column has no meaningful header (for example a tuple position). A header that is not
+        text (a number, say) is kept as its text."""
+        return self._header
+
+    @header.setter
+    def header(self, header: Any) -> None:
+        self._header = header if header is None or isinstance(header, str) else str(header)
 
     def copy(self) -> Column:
         """A copy with its own style, so changing one never changes the other."""

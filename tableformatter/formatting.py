@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import decimal
 import enum
+import numbers
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+
+from wcwidth import wcswidth
 
 from .model import MISSING, Cell, Column, Nesting, Table, is_record, is_scalar
 
@@ -98,9 +101,9 @@ class AlignDecimal(ColumnFormatter):
             if parts is not None:
                 whole, rest = parts
                 if rest is None:
-                    loose = max(loose, len(whole))
+                    loose = max(loose, _width(whole))
                 else:
-                    before, after = max(before, len(whole)), max(after, len(rest))
+                    before, after = max(before, _width(whole)), max(after, _width(rest))
         width = max(before + after, loose)
         tail = ' ' * after
 
@@ -117,7 +120,9 @@ class AlignDecimal(ColumnFormatter):
             if parts is None:
                 return '' if value is None or value is MISSING else str(value)
             whole, rest = parts
-            return whole.rjust(width) if rest is None else whole.rjust(before) + rest.ljust(after)
+            if rest is None:
+                return ' ' * (width - _width(whole)) + whole
+            return ' ' * (before - _width(whole)) + whole + rest + ' ' * (after - _width(rest))
 
         return aligned
 
@@ -138,14 +143,22 @@ class AlignDecimal(ColumnFormatter):
             text = value.strip()
             if not text or not (text[0].isdigit() or text[0] in '+-.'):
                 return None
-        elif isinstance(value, (int, float, decimal.Decimal)) and not isinstance(value, bool):
-            text = str(value)
+        elif isinstance(value, (int, float, decimal.Decimal, numbers.Real)) and not isinstance(value, bool):
+            text = str(value)  # numbers.Real takes in numpy's numbers, which are not ints or floats
         else:
             return None
         match = cls._PLACED.fullmatch(text)
         if match and any(map(str.isdigit, text)):
             return match.group(1), match.group(2)
         return (text, None) if _is_float(text) else None
+
+
+def _width(text: str) -> int:
+    """How many character cells the text takes on screen: digits written full-width take two each."""
+    if text.isascii():
+        return len(text)
+    width = wcswidth(text)
+    return width if width >= 0 else len(text)
 
 
 def _is_float(text: str) -> bool:
@@ -199,6 +212,8 @@ def find_formatter(kind: type, table_formatters: Sequence[Mapping[type, Any]] = 
                 found = formatters.get(klass)
                 if found is not None:
                     return found
+    if defaults and kind is not bool and not issubclass(kind, enum.Enum) and issubclass(kind, numbers.Real):
+        return _DEFAULT_FORMATTERS.get(float)  # numpy's numbers are numbers too, though not ints or floats
     return None
 
 

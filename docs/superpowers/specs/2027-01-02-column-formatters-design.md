@@ -55,5 +55,8 @@ The `tfmt` command uses `AlignDecimal` for its numeric-looking columns and keeps
 
 ## Non-goals
 
-Changing a column's alignment from a formatter; rounding or unifying the number of decimals; numpy integer
-types (they do not subclass `int`; register the formatter for them if wanted).
+Changing a column's alignment from a formatter; rounding or unifying the number of decimals.
+
+Added after review: numpy's numbers are aligned by default too (anything that is a `numbers.Real`, except bools
+and enum members); padding is by display width, so full-width digits line up; and where a column is too narrow
+for its lined-up values, the padding gives way before the value is cut.
