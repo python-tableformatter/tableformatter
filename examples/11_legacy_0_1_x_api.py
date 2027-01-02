@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Code written for tableformatter 0.1.x keeps working in 2.0.
+"""Code written for tableformatter 0.1.x keeps working in 1.0.
 
 Everything below is the 0.1.x API, unchanged: generate_table(), Column, the (name, options) tuples with
 TableFormatter.COL_OPT_* keys, Row objects, row taggers, object formatters, use_attribs, transpose, and the
@@ -68,6 +68,6 @@ formatter.set_cell_alignment(2, tfmt.ColumnAlignment.AlignRight)     # columns a
 print("--- tfmt.TableFormatter(...).generate_table(rows)")
 print(formatter.generate_table([("a wide value", "A2", 1), ("B1", "B2", 22)]))
 
-# --- new in 2.0, on the same call: a renderer, and plain names that select keys or attributes.
+# --- new in 1.0, on the same call: a renderer, and plain names that select keys or attributes.
 print("--- new: plain column names select attributes (0.1.x needed attrib= for this)")
 print(generate_table(rows, ["field2", "field4"], grid_style=tfmt.FancyGrid()))

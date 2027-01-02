@@ -195,11 +195,7 @@ border before the error message.
 - One library fix comes with it, test-first: truncation (`--wrap truncate...`) must cut by display width, so
   wide characters do not overflow a column. Very narrow columns with `truncate-middle` keep their documented
   limits.
-- Developed test-first on branch `cli`, cut from `v2`. Whether it ships in 2.0 or 2.1 is the owner's call at
-  merge time.
-
-## My calls (not yet confirmed by the owner)
-
+- Developed test-first on branch `cli`, cut from `v2`. It ships in 1.0.0 (merged into `v2` on 2027-01-01).
 - Automatic format detection with `--format` to override; the detection rules above.
 - `columns` parsing from blank gaps down the first batch; `words` as an explicit alternative.
 - An unparseable line is an error by default, even on a live stream; `--skip-invalid` relaxes it.

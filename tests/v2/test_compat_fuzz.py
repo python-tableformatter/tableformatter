@@ -69,7 +69,7 @@ def _case(rng):
                 options["formatter"] = _none_marker
         columns.append(tfmt.Column(f"Header {i}" if rng.random() < 0.7 else "H", **options))
 
-    # 0.1.x truncated by character count, so wide characters overflowed their column; 2.0 truncates by display
+    # 0.1.x truncated by character count, so wide characters overflowed their column; 1.0 truncates by display
     # width on purpose. Keep wide text out of truncating columns, where the two are meant to differ.
     for i, column in enumerate(columns):
         if column.style.wrap_mode not in (None, WrapMode.WRAP, WrapMode.WRAP_WITH_INDENT):
@@ -90,7 +90,7 @@ def _case(rng):
 
     if not use_objects and rng.random() < 0.15:
         columns = None
-        # Without columns 0.1.x counted a tagged row's options as one more column; 2.0 does not.
+        # Without columns 0.1.x counted a tagged row's options as one more column; 1.0 does not.
         entries = [e.values if isinstance(e, tfmt.Row) else e for e in entries]
     grid = rng.choice([tfmt.FancyGrid(), tfmt.SparseGrid(), tfmt.AlternatingRowGrid("", "")])
     options = {}
@@ -114,11 +114,11 @@ def _check_cases():
             expected = oracle.generate_table(entries, columns, grid_style=grid, row_tagger=tagger)
             actual = compat.generate_table(entries, columns, grid_style=grid, row_tagger=tagger)
         if not compat.legacy_table(entries, columns).columns:
-            # No columns at all (no specs and no data): 0.1.x drew an empty frame, 2.0 draws nothing on purpose.
+            # No columns at all (no specs and no data): 0.1.x drew an empty frame, 1.0 draws nothing on purpose.
             assert actual == ""
             continue
         assert actual == expected, (f"case {index}: columns={columns!r} options={options!r} "
-                                    f"grid={type(grid).__name__} tagger={tagger}\n--- 0.1.x\n{expected}\n--- 2.0\n{actual}")
+                                    f"grid={type(grid).__name__} tagger={tagger}\n--- 0.1.x\n{expected}\n--- 1.0\n{actual}")
 
 
 def test_random_transposed_tables_match_0_1_x():
@@ -132,14 +132,14 @@ def test_random_transposed_tables_match_0_1_x():
         grid = rng.choice([tfmt.FancyGrid(), tfmt.SparseGrid(), tfmt.AlternatingRowGrid("", "")])
         options = {"transpose": True, "row_show_header": rng.random() < 0.4}
         if options["row_show_header"] and isinstance(grid, tfmt.SparseGrid):
-            continue  # 2.0 lets a grid without a header hide the header row here too
+            continue  # 1.0 lets a grid without a header hide the header row here too
         actual = tfmt.TableFormatter(columns, grid_style=grid, **options).generate_table(entries)
         try:
             expected = oracle.table_formatter(columns, grid_style=grid, **options).generate_table(entries)
         except IndexError:
             continue  # 0.1.x looked up alignment by the wrong index and crashed with more rows than columns
         compared += 1
-        assert actual == expected, f"case {index}: {options}\n--- 0.1.x\n{expected}\n--- 2.0\n{actual}"
+        assert actual == expected, f"case {index}: {options}\n--- 0.1.x\n{expected}\n--- 1.0\n{actual}"
     assert compared > 40
 
 

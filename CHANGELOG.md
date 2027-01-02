@@ -1,5 +1,5 @@
-## 2.0.0 (unreleased)
-tableformatter 2.0 is a rewrite around one idea: hand it almost any Python data and get a sensible table, then
+## 1.0.0 (unreleased)
+tableformatter 1.0 is a rewrite around one idea: hand it almost any Python data and get a sensible table, then
 adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
 
 The documentation and examples now import the package as `tfmt` (`import tableformatter as tfmt`), because
@@ -32,7 +32,7 @@ The documentation and examples now import the package as `tfmt` (`import tablefo
     * `generate_table()` and `TableFormatter` accept `renderer=`
 * Changed on purpose: input given with **no columns**
 
-    | Input | 0.1.x | 2.0 |
+    | Input | 0.1.x | 1.0 |
     |---|---|---|
     | list of dicts | keys shown as cell values, no header | keys as headers, values in cells |
     | list of namedtuples | positions, no header | field names as headers |

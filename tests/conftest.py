@@ -1,7 +1,7 @@
 """Differential parity check against the frozen 0.1.x implementation.
 
 While the tests run, every tfmt.generate_table() call that gives columns is also drawn by 0.1.x (tests/legacy_0_1_x.py)
-and must be identical. Calls without columns use the 2.0 guessing rules, which differ on purpose, and are not compared.
+and must be identical. Calls without columns use the 1.0 guessing rules, which differ on purpose, and are not compared.
 """
 import inspect
 from collections.abc import Iterator
@@ -25,7 +25,7 @@ def _generate_table_both_ways(*args, **kwargs):
     if arguments["renderer"] is None and arguments["columns"]:
         expected = oracle.generate_table(arguments["rows"], arguments["columns"], arguments["grid_style"],
                                          arguments["transpose"], arguments["row_tagger"])
-        assert actual == expected, f"2.0 output differs from 0.1.x:\n--- 0.1.x\n{expected}\n--- 2.0\n{actual}"
+        assert actual == expected, f"1.0 output differs from 0.1.x:\n--- 0.1.x\n{expected}\n--- 1.0\n{actual}"
     return actual
 
 

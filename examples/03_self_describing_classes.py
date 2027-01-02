@@ -74,7 +74,7 @@ class Task:
 
 
 print("--- __tableformatter__: order, exclude, per-column options, and a row colour chosen per item (late = red)")
-print(tfmt.generate_table([Task(1, 3, "Write docs"), Task(2, 12, "Ship 2.0", late=True)]))
+print(tfmt.generate_table([Task(1, 3, "Write docs"), Task(2, 12, "Ship 1.0", late=True)]))
 
 # include: only these columns, in this order.
 class Brief(Task):
@@ -82,7 +82,7 @@ class Brief(Task):
 
 
 print("--- __tableformatter__ = {'include': [...]}")
-print(tfmt.generate_table([Brief(1, 3, "Write docs"), Brief(2, 12, "Ship 2.0", late=True)]))
+print(tfmt.generate_table([Brief(1, 3, "Write docs"), Brief(2, 12, "Ship 1.0", late=True)]))
 
 # pydantic: title, description, repr=False, exclude=True and computed fields are read too.
 try:

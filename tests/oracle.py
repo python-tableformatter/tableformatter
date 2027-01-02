@@ -1,4 +1,4 @@
-"""Calls the frozen 0.1.x implementation (legacy_0_1_x) with 2.0 arguments, for differential tests."""
+"""Calls the frozen 0.1.x implementation (legacy_0_1_x) with 1.0 arguments, for differential tests."""
 import legacy_0_1_x as legacy
 
 import tableformatter as tfmt
@@ -6,7 +6,7 @@ from tableformatter import compat
 
 
 def spec(column):
-    """A 2.0 column spec as 0.1.x understood it: Column objects become (name, options) tuples."""
+    """A 1.0 column spec as 0.1.x understood it: Column objects become (name, options) tuples."""
     if isinstance(column, tfmt.Column):
         options = compat._options_of(column)
         return (column.header, options) if options else column.header
@@ -14,7 +14,7 @@ def spec(column):
 
 
 def entry(row):
-    """A 2.0 row as 0.1.x understood it: Row objects become tuples with a trailing options dict."""
+    """A 1.0 row as 0.1.x understood it: Row objects become tuples with a trailing options dict."""
     if not isinstance(row, tfmt.Row):
         return row
     if row.style.text_color is None:

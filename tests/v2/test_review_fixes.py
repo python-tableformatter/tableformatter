@@ -1,4 +1,4 @@
-"""Behaviour pinned after the independent reviews of the 2.0 work."""
+"""Behaviour pinned after the independent reviews of the 1.0 work."""
 import collections
 import dataclasses
 import enum
@@ -52,7 +52,7 @@ def test_enum_values_keep_their_0_1_x_text_when_columns_are_given():
     # compat.generate_table directly: the second call gives no columns, so there is nothing to compare with 0.1.x.
     assert "Color.RED" in compat.generate_table([(Color.RED, 1)], ["c", "n"], grid_style=GRID)
     assert "Color.RED" not in compat.generate_table([(Color.RED, 1)], grid_style=GRID)  # guessed: the name
-    assert "║ RED" in draw(tfmt.ingest([(Color.RED, 1)], ["c", "n"]))                      # the 2.0 API: the name
+    assert "║ RED" in draw(tfmt.ingest([(Color.RED, 1)], ["c", "n"]))                      # the 1.0 API: the name
 
 
 def test_generate_table_names_stay_positional_on_iterable_object_rows():

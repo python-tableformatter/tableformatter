@@ -358,7 +358,7 @@ before. The 0.1.x example programs are kept in [examples/legacy_api](examples/le
 
 With **no columns given**, these inputs are now read differently, on purpose:
 
-| Input | 0.1.x | 2.0 |
+| Input | 0.1.x | 1.0 |
 |---|---|---|
 | list of dicts | keys shown as cell values, no header | keys as headers, values in cells |
 | list of namedtuples | positions, no header | field names as headers |

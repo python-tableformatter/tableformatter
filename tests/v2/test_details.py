@@ -1,4 +1,4 @@
-"""Smaller behaviours settled after the 2.0 reviews: one test per decision."""
+"""Smaller behaviours settled after the 1.0 reviews: one test per decision."""
 import enum
 
 import pytest

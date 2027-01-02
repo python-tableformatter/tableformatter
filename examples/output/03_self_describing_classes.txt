@@ -31,7 +31,7 @@
 ╠════════════╪═══════╪═══════╣
 ║ Write docs │     3 │ False ║
 ╟────────────┼───────┼───────╢
-║ [31mShip 2.0   [0m│ [31m   12 [0m│ [31mTrue  [0m║
+║ [31mShip 1.0   [0m│ [31m   12 [0m│ [31mTrue  [0m║
 ╚════════════╧═══════╧═══════╝
 
 --- __tableformatter__ = {'include': [...]}
@@ -40,7 +40,7 @@
 ╠════════════╪═══════╣
 ║ Write docs │ False ║
 ╟────────────┼───────╢
-║ Ship 2.0   │ True  ║
+║ Ship 1.0   │ True  ║
 ╚════════════╧═══════╝
 
 --- pydantic: title -> header, repr=False hidden, computed fields included

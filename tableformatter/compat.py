@@ -139,7 +139,7 @@ class _ObjectFormatter:
 
 
 def _split_spec(spec: Any) -> tuple[str, dict]:
-    """A 0.1.x column spec is a header string, a (header, options dict) tuple, or (from 2.0) a Column."""
+    """A 0.1.x column spec is a header string, a (header, options dict) tuple, or (from 1.0) a Column."""
     if isinstance(spec, Column):
         return spec.header or '', _options_of(spec)
     if isinstance(spec, tuple) and len(spec) > 1 and isinstance(spec[1], dict):
@@ -187,7 +187,7 @@ def column_from_spec(spec: Any, position: int, *, use_attribs: bool, overrides: 
 
     formatter = options.get(COL_OPT_FIELD_FORMATTER)
     column = Column(header, accessor=accessor, formatter=formatter if callable(formatter) else None, style=style)
-    if isinstance(spec, Column):  # what 2.0 added to Column has no 0.1.x option key: carry it over as it is
+    if isinstance(spec, Column):  # what 1.0 added to Column has no 0.1.x option key: carry it over as it is
         column.nesting = spec.nesting
         column.description = spec.description
     return column
@@ -304,7 +304,7 @@ def _is_named_row(row: Row) -> bool:
 
 
 def _select_by_name(specs: list[Any], columns: list[Column], items: list[Any]) -> None:
-    """Plain column names select the key or attribute of that name on dict and object rows (new in 2.0).
+    """Plain column names select the key or attribute of that name on dict and object rows (new in 1.0).
 
     So does a column that names an attribute, beside columns that do not. Only when at least one name matches
     such a row; otherwise the columns stay positional, as in 0.1.x.

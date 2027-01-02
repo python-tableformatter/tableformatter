@@ -1,4 +1,4 @@
-"""The 0.1.x public names, now served by the 2.0 core."""
+"""The 0.1.x public names, now served by the 1.0 core."""
 import oracle
 import pytest
 

@@ -66,7 +66,7 @@ drwxr-xr-x 3 ann staff  4096 Dec  8 20:12 docs
 
 WRAPPED = '{"blockdevices": [{"name": "sda", "size": "356.9M", "ro": true}, {"name": "sdb", "size": "1T", "ro": false}]}'
 
-DOCUMENT = '{"name": "tableformatter", "version": "2.0.0", "requires": ["wcwidth"], "typed": true}'
+DOCUMENT = '{"name": "tableformatter", "version": "1.0.0", "requires": ["wcwidth"], "typed": true}'
 
 # --- the format is guessed from the first line; columns of numbers are right-aligned, values are not changed
 tfmt("", CSV)
