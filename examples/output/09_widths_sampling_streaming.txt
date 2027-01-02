@@ -80,7 +80,7 @@
 ║   │   │   │   │   │   │   │   │   │   │ 0 │ 1 ║
 ╚═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╧═══╝
 
---- tf.ingest(rows, sample=5): widths from the first 5 rows; row 6 wraps to fit
+--- tfmt.ingest(rows, sample=5): widths from the first 5 rows; row 6 wraps to fit
 ╔═══╤═════════╗
 ║ n │ reading ║
 ╠═══╪═════════╣
@@ -129,7 +129,7 @@
 ║ 7 │ ok                                                   ║
 ╚═══╧══════════════════════════════════════════════════════╝
 
---- tf.stream(generator, sample=3): rows appear as they are produced
+--- tfmt.stream(generator, sample=3): rows appear as they are produced
 ╔═══╤════════╤══════╗
 ║ n │ square │ note ║
 ╠═══╪════════╪══════╣
@@ -164,8 +164,8 @@
 ╚═══╧════════╧══════╝
 
 --- 6 chunks: 1 for the header and sample, 4 for the later rows, 1 for the bottom border
-    identical to tf.ingest(rows, sample=3).render(): True
---- tf.stream() with columns, a type formatter, a row colour and a width limit
+    identical to tfmt.ingest(rows, sample=3).render(): True
+--- tfmt.stream() with columns, a type formatter, a row colour and a width limit
 ╔════════╤═══════════╗
 ║ Event  │ Size      ║
 ╠════════╪═══════════╣

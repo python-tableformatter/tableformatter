@@ -32,14 +32,14 @@ measuring this library exists to do — but it is still available: give every co
 **API.**
 
 ```python
-for chunk in tf.stream(rows, columns=None, *, sample=20, grid_style=None, palette=None, ...):
+for chunk in tfmt.stream(rows, columns=None, *, sample=20, grid_style=None, palette=None, ...):
     sys.stdout.write(chunk)
 ```
 
 - `rows` is any iterable of row items; it is read lazily. Other inputs (a dict, a DataFrame, one object) are
   not streams: they are drawn whole, as one chunk.
 - Each chunk is complete lines ending in a newline. Joining all chunks gives the same text as
-  `tf.ingest(rows, columns, sample=sample).render(...)`.
+  `tfmt.ingest(rows, columns, sample=sample).render(...)`.
 - The same ingest options as `ingest` (`properties`, `standard_signals`, `annotations`, `handlers`,
   `inspectors`), plus `formatters`, `nesting_depth`, `style` and `max_table_width` for the table.
 - Only the built-in renderer streams. Memory use is the sample plus one row.

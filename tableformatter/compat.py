@@ -273,7 +273,7 @@ def legacy_table(rows: Any,
         if use_attribs:
             item, options = _attribute_entry(given.item if given is not None else entry, row_tagger)
         elif given is not None and _is_named_row(given):
-            item, options = given.item, _tag(row_tagger, given.item)  # tf.Row(a_dict): the dict is the row
+            item, options = given.item, _tag(row_tagger, given.item)  # tfmt.Row(a_dict): the dict is the row
         else:
             item, options = _positional_entry(given.values if given is not None else entry, len(columns), row_tagger)
         row_style = copy.copy(given.style) if given is not None else Style()
@@ -296,7 +296,7 @@ def legacy_table(rows: Any,
 
 
 def _is_named_row(row: Row) -> bool:
-    """Does this tf.Row wrap one dict or object, to be read by key or attribute rather than as a row of one value?"""
+    """Does this tfmt.Row wrap one dict or object, to be read by key or attribute rather than as a row of one value?"""
     if len(row.values) != 1:
         return False
     item = row.values[0]
@@ -345,7 +345,7 @@ def _attribute_entry(entry: Any, row_tagger: Callable[[Any], dict | None] | None
 
 def _positional_entry(entry: Any, column_count: int,
                       row_tagger: Callable[[Any], dict | None] | None) -> tuple[Any, dict]:
-    """Rows looked up by position, with an optional trailing options dict (from tf.Row())."""
+    """Rows looked up by position, with an optional trailing options dict (from tfmt.Row())."""
     options = _tag(row_tagger, entry)
     values = _positional(entry)
     if len(values) == column_count + 1 and isinstance(values[column_count], dict):
@@ -363,7 +363,7 @@ def generate_table(rows: Any,
     """Draw a table from rows and, optionally, columns.
 
     :param rows: the data: an iterable of rows, a dict of columns, a DataFrame, a numpy array...
-    :param columns: column headers, tf.Column objects, or 0.1.x (name, options) tuples
+    :param columns: column headers, tfmt.Column objects, or 0.1.x (name, options) tuples
     :param grid_style: the grid for the built-in renderer; the default grid when None
     :param transpose: show columns as rows
     :param row_tagger: called with each row; returns a dict of row options such as ROW_OPT_TEXT_COLOR

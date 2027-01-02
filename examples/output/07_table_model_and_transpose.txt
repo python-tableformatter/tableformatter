@@ -59,7 +59,7 @@
 ╚════════╩══════════╧══════════╧═══════════╝
 
     shape: 4 x 3 -> 4 x 4
---- tf.generate_table(..., transpose=True)
+--- tfmt.generate_table(..., transpose=True)
 ╔════════╦═══╤═══╤═══╗
 ║ Letter ║ a │ b │ c ║
 ╟────────╫───┼───┼───╢

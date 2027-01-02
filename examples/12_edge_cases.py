@@ -7,14 +7,14 @@ methods, and a property that fails is a blank), and one odd row must not spoil t
 import collections
 import dataclasses
 
-import tableformatter as tf
+import tableformatter as tfmt
 
-tf.set_default_grid(tf.FancyGrid())
+tfmt.set_default_grid(tfmt.FancyGrid())
 
 
 def show(title, data, **options):
     print(f"--- {title}")
-    out = tf.ingest(data, **options).render()
+    out = tfmt.ingest(data, **options).render()
     print(out if out else "(nothing is drawn)\n")
 
 
@@ -42,7 +42,7 @@ show("strings and bytes as rows", ["text", b"bytes"])
 # --- line breaks, tabs and very long words.
 show("line breaks and tabs inside values", [("two\nlines", "a\ttab"), ("one", "x")], columns=["Lines", "Tab"])
 show("a long word in a narrow column is broken", [("Pneumonoultramicroscopicsilicovolcanoconiosis", 1)],
-     columns=[tf.Column("Word", width=12), "N"])
+     columns=[tfmt.Column("Word", width=12), "N"])
 
 
 # --- objects that misbehave.
@@ -119,7 +119,7 @@ loop = []
 loop.append(loop)
 show("a list that contains itself", [loop])
 deep = {"level": 1, "next": {"level": 2, "next": {"level": 3, "next": {"level": 4}}}}
-table = tf.ingest(deep)
+table = tfmt.ingest(deep)
 table.nesting_depth = 2
 print("--- four levels of dicts at nesting_depth = 2: two inner tables, then text")
 print(table.render())
@@ -132,7 +132,7 @@ show("a list of types", [int, str, Circle])
 show("a wide row", [tuple(range(30))])
 
 # --- colour edge cases: an empty colour is ignored; a colour on an empty cell prints nothing.
-show("a row colour on a row with an empty cell", [tf.Row("text", "", None, text_color="\x1b[35m")],
+show("a row colour on a row with an empty cell", [tfmt.Row("text", "", None, text_color="\x1b[35m")],
      columns=["A", "B", "C"])
 
 # --- duplicate headers are allowed: columns are told apart by position, not by header.
@@ -140,15 +140,15 @@ show("duplicate headers", [(1, 2, 3)], columns=["N", "N", "N"])
 
 # --- transposing awkward tables.
 print("--- transposing a table with no header, and an empty one")
-print(tf.ingest([(1, 2), (3, 4)]).transpose().render())
-print(repr(tf.ingest([]).transpose().render()))
+print(tfmt.ingest([(1, 2), (3, 4)]).transpose().render())
+print(repr(tfmt.ingest([]).transpose().render()))
 
 # --- what does raise: mistakes in the call, with a message that says what to do.
 for label, call in [
-    ("a 0.1.x option tuple given to ingest()", lambda: tf.ingest([(1,)], columns=[("A", {"col.width": 5})])),
-    ("an unknown nesting mode", lambda: tf.Column("x", nesting="sideways")),
-    ("an unknown column name in TableFormatter", lambda: tf.TableFormatter(["A"]).set_formatter("B", str)),
-    ("stream(sample=0)", lambda: next(tf.stream([], sample=0))),
+    ("a 0.1.x option tuple given to ingest()", lambda: tfmt.ingest([(1,)], columns=[("A", {"col.width": 5})])),
+    ("an unknown nesting mode", lambda: tfmt.Column("x", nesting="sideways")),
+    ("an unknown column name in TableFormatter", lambda: tfmt.TableFormatter(["A"]).set_formatter("B", str)),
+    ("stream(sample=0)", lambda: next(tfmt.stream([], sample=0))),
 ]:
     try:
         call()

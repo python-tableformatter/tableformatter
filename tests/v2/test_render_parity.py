@@ -3,13 +3,13 @@
 Each expected string is copied verbatim from the 0.1.x test named in the docstring. The 0.1.x column tests use
 objects with named attributes; here the same values are tuples, with the column options translated to v2.
 """
-import tableformatter as tf
+import tableformatter as tfmt
 from tableformatter import BuiltinRenderer
 from tableformatter.model import CallableAccessor, Column, Style
 from tableformatter.model import ColumnAlignment as A
 from tableformatter.model import WrapMode as W
 
-GRID = tf.AlternatingRowGrid('', '')
+GRID = tfmt.AlternatingRowGrid('', '')
 ROWS = [('A1', 'A2', 'A3', 'A4'), ('B1', 'B2\nB2\nB2', 'B3', 'B4'), ('C1', 'C2', 'C3', 'C4'), ('D1', 'D2', 'D3', 'D4')]
 COLS = ['Col1', 'Col2', 'Col3', 'Col4']
 OPT_ROWS = [('Longer text that will trigger the column wrapping', 'A2', 5, 56),
@@ -23,7 +23,7 @@ def int2word(num):
 
 
 def render(rows, columns=None, grid=GRID):
-    return tf.ingest(rows, columns=columns).render(BuiltinRenderer(grid=grid))
+    return tfmt.ingest(rows, columns=columns).render(BuiltinRenderer(grid=grid))
 
 
 def test_basic_table():
@@ -56,7 +56,7 @@ def test_basic_fancy_grid():
 ║ D1 │ D2 │ D3 │ D4 ║
 ╚════╧════╧════╧════╝
 '''.lstrip('\n')
-    assert render(ROWS, grid=tf.FancyGrid()) == expected
+    assert render(ROWS, grid=tfmt.FancyGrid()) == expected
 
 
 def test_basic_sparse_grid():
@@ -68,7 +68,7 @@ def test_basic_sparse_grid():
                 ' C1  C2  C3  C4 \n'
                 ' D1  D2  D3  D4 \n'
                 '                \n')
-    assert render(ROWS, grid=tf.SparseGrid()) == expected
+    assert render(ROWS, grid=tfmt.SparseGrid()) == expected
 
 
 def test_table_with_header():
@@ -105,7 +105,7 @@ def test_object_table_fancy_grid():
 ║ D1   │ D2   │ D3   │ D4   ║
 ╚══════╧══════╧══════╧══════╝
 '''.lstrip('\n')
-    assert render(ROWS, COLS, grid=tf.FancyGrid()) == expected
+    assert render(ROWS, COLS, grid=tfmt.FancyGrid()) == expected
 
 
 def test_wrapped_object_formatter():

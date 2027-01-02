@@ -1,4 +1,4 @@
---- tf.RichRenderer(): plain text by default
+--- tfmt.RichRenderer(): plain text by default
 ┏━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ name ┃ balance ┃ address                           ┃
 ┡━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩

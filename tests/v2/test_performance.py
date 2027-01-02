@@ -4,12 +4,12 @@ import time
 
 import oracle
 
-import tableformatter as tf
+import tableformatter as tfmt
 from tableformatter.compat import legacy_table
 
 ROWS = [tuple(f"r{r}c{c}" if c % 3 else r * c for c in range(10)) for r in range(2000)]
 COLS = [f"Col{c}" for c in range(10)]
-GRID = tf.AlternatingRowGrid('', '')
+GRID = tfmt.AlternatingRowGrid('', '')
 
 
 def _timed(func):
@@ -22,7 +22,7 @@ def _timed(func):
         gc.enable()
 
 
-COLOURED = [tf.Row(*row, text_color="<C>") for row in ROWS]
+COLOURED = [tfmt.Row(*row, text_color="<C>") for row in ROWS]
 
 
 def _compare(legacy_call, v2_call):
@@ -35,18 +35,18 @@ def _compare(legacy_call, v2_call):
 
 
 def test_v2_is_not_slower_than_0_1_x():
-    renderer = tf.BuiltinRenderer(grid=GRID)
+    renderer = tfmt.BuiltinRenderer(grid=GRID)
     _compare(lambda: oracle.generate_table(ROWS, COLS, grid_style=GRID),
-             lambda: tf.ingest(ROWS, columns=COLS).render(renderer))
+             lambda: tfmt.ingest(ROWS, columns=COLS).render(renderer))
 
 
 def test_compat_path_is_not_slower_than_0_1_x():
-    renderer = tf.BuiltinRenderer(grid=GRID)
+    renderer = tfmt.BuiltinRenderer(grid=GRID)
     _compare(lambda: oracle.generate_table(ROWS, COLS, grid_style=GRID),
              lambda: renderer.render(legacy_table(ROWS, COLS)))
 
 
 def test_coloured_rows_are_not_slower_than_0_1_x():
-    renderer = tf.BuiltinRenderer(grid=GRID)
+    renderer = tfmt.BuiltinRenderer(grid=GRID)
     _compare(lambda: oracle.generate_table(COLOURED, COLS, grid_style=GRID),
              lambda: renderer.render(legacy_table(COLOURED, COLS)))

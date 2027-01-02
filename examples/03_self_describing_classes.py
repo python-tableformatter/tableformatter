@@ -3,9 +3,9 @@
 
 Three ways to attach column options to a field, plus a class-level attribute:
 
-1. typing.Annotated with tf.Col(...)
+1. typing.Annotated with tfmt.Col(...)
 2. field metadata under the key "tableformatter" (a plain dict: the class's module need not import tableformatter)
-3. @tf.column on a property or a no-argument method
+3. @tfmt.column on a property or a no-argument method
 4. __tableformatter__ on the class: which columns, in what order, and row colours
 
 tableformatter also reads what dataclasses, attrs and pydantic already say about a field (repr=False, title...).
@@ -13,17 +13,17 @@ tableformatter also reads what dataclasses, attrs and pydantic already say about
 import dataclasses
 from typing import Annotated, ClassVar
 
-import tableformatter as tf
+import tableformatter as tfmt
 
-tf.set_default_grid(tf.FancyGrid())
-RED = "\x1b[31m"  # any escape sequence works as a colour; tf.TableColors.TEXT_COLOR_RED is one when colours are on
+tfmt.set_default_grid(tfmt.FancyGrid())
+RED = "\x1b[31m"  # any escape sequence works as a colour; tfmt.TableColors.TEXT_COLOR_RED is one when colours are on
 
 
 @dataclasses.dataclass
 class File:
     # 1. Annotated: a header, a formatter and an alignment for this field.
-    name: Annotated[str, tf.Col("File name", width=16, wrap_mode=tf.WrapMode.TRUNCATE_MIDDLE)]
-    size: Annotated[int, tf.Col("Size", formatter=tf.FormatBytes(), align=tf.ColumnAlignment.AlignRight)]
+    name: Annotated[str, tfmt.Col("File name", width=16, wrap_mode=tfmt.WrapMode.TRUNCATE_MIDDLE)]
+    size: Annotated[int, tfmt.Col("Size", formatter=tfmt.FormatBytes(), align=tfmt.ColumnAlignment.AlignRight)]
 
     # 2. Field metadata: the same options as a plain dict.
     owner: str = dataclasses.field(default="root", metadata={"tableformatter": {"header": "Owner"}})
@@ -32,15 +32,15 @@ class File:
     checksum: str = dataclasses.field(default="9f86d081", repr=False)
 
     # hidden=True hides a field for tables only.
-    inode: Annotated[int, tf.Col(hidden=True)] = 0
+    inode: Annotated[int, tfmt.Col(hidden=True)] = 0
 
-    # 3. A property or a no-argument method becomes a column when marked with @tf.column.
+    # 3. A property or a no-argument method becomes a column when marked with @tfmt.column.
     @property
-    @tf.column("Kind")
+    @tfmt.column("Kind")
     def kind(self):
         return self.name.rsplit(".", 1)[-1] if "." in self.name else "-"
 
-    @tf.column("Big?", align=tf.ColumnAlignment.AlignCenter)
+    @tfmt.column("Big?", align=tfmt.ColumnAlignment.AlignCenter)
     def is_big(self):
         return "yes" if self.size > 1024 * 1024 else ""
 
@@ -48,13 +48,13 @@ class File:
 files = [File("annual-report-2026-final-v3.pdf", 3_400_000), File("notes.txt", 812, owner="eric")]
 
 print("--- the class describes its own columns")
-print(tf.generate_table(files))
+print(tfmt.generate_table(files))
 
 print("--- annotations=False and standard_signals=False show the raw fields")
-print(tf.ingest(files, annotations=False, standard_signals=False).render())
+print(tfmt.ingest(files, annotations=False, standard_signals=False).render())
 
 print("--- naming a hidden field at the call shows it; class options still apply to named fields")
-print(tf.generate_table(files, columns=["name", "size", "checksum"]))
+print(tfmt.generate_table(files, columns=["name", "size", "checksum"]))
 
 
 # 4. __tableformatter__: a plain dict on the class (ClassVar keeps dataclasses and linters happy).
@@ -62,7 +62,7 @@ class Task:
     __tableformatter__: ClassVar[dict] = {
         "order": ["title"],                      # these first; the rest follow in their usual order
         "exclude": ["internal_id"],              # never a column
-        "columns": {"hours": {"header": "Hours", "align": tf.ColumnAlignment.AlignRight}},
+        "columns": {"hours": {"header": "Hours", "align": tfmt.ColumnAlignment.AlignRight}},
         "row": {"text_color": lambda task: RED if task.late else None},  # a colour, fixed or chosen per row
     }
 
@@ -74,7 +74,7 @@ class Task:
 
 
 print("--- __tableformatter__: order, exclude, per-column options, and a row colour chosen per item (late = red)")
-print(tf.generate_table([Task(1, 3, "Write docs"), Task(2, 12, "Ship 2.0", late=True)]))
+print(tfmt.generate_table([Task(1, 3, "Write docs"), Task(2, 12, "Ship 2.0", late=True)]))
 
 # include: only these columns, in this order.
 class Brief(Task):
@@ -82,7 +82,7 @@ class Brief(Task):
 
 
 print("--- __tableformatter__ = {'include': [...]}")
-print(tf.generate_table([Brief(1, 3, "Write docs"), Brief(2, 12, "Ship 2.0", late=True)]))
+print(tfmt.generate_table([Brief(1, 3, "Write docs"), Brief(2, 12, "Ship 2.0", late=True)]))
 
 # pydantic: title, description, repr=False, exclude=True and computed fields are read too.
 try:
@@ -95,14 +95,14 @@ else:
         email: str
         password_hash: str = pydantic.Field(default="x", repr=False)
         quota: int = pydantic.Field(default=5 * 1024 ** 3, json_schema_extra={
-            "tableformatter": {"header": "Quota", "formatter": tf.FormatBytes()}})
+            "tableformatter": {"header": "Quota", "formatter": tfmt.FormatBytes()}})
 
         @pydantic.computed_field
         @property
         def domain(self) -> str:
             return self.email.split("@")[1]
 
-    table = tf.ingest([Account(ident=1, email="ann@example.com"), Account(ident=2, email="bo@example.org")])
+    table = tfmt.ingest([Account(ident=1, email="ann@example.com"), Account(ident=2, email="bo@example.org")])
     print("--- pydantic: title -> header, repr=False hidden, computed fields included")
     print(table.render())
     print("    the description is kept on the column:", repr(table.columns[0].description))

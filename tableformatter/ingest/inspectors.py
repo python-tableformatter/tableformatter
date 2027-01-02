@@ -32,7 +32,7 @@ class InspectOptions:
     standard_signals: bool = True
     """Read what dataclasses, attrs and pydantic say about fields (repr=False, title, description...)."""
     annotations: bool = True
-    """Read tableformatter's own annotations (tf.Col, "tableformatter" metadata, @tf.column, __tableformatter__)."""
+    """Read tableformatter's own annotations (tfmt.Col, "tableformatter" metadata, @tfmt.column, __tableformatter__)."""
 
 
 _CACHE_LIMIT = 1024

@@ -1,20 +1,20 @@
 #!/usr/bin/env python
 """Hand tableformatter almost any Python data and it works out a table.
 
-No columns, no configuration: `tf.generate_table(data)` returns the table as a string. Each section below is one
+No columns, no configuration: `tfmt.generate_table(data)` returns the table as a string. Each section below is one
 shape of input and the table it becomes.
 """
 import collections
 
-import tableformatter as tf
+import tableformatter as tfmt
 
-tf.set_default_grid(tf.FancyGrid())  # plain box-drawing lines; the default grid shades alternate rows instead
+tfmt.set_default_grid(tfmt.FancyGrid())  # plain box-drawing lines; the default grid shades alternate rows instead
 
 
 def show(title, data, source=None):
     print(f"--- {title}")
     print(f"    {source or repr(data)}"[:110])
-    print(tf.generate_table(data))
+    print(tfmt.generate_table(data))
 
 
 # Rows of plain values: positions become columns. There is nothing to name them, so there is no header.
@@ -68,7 +68,7 @@ else:
     show("a numpy record array", np.rec.array([(1, 2.5, "a"), (2, 3.5, "b")],
                                               dtype=[("id", "i4"), ("value", "f4"), ("tag", "U4")]))
 
-# tf.ingest() is the same guessing, but gives you the table model instead of a string (see 07_table_model.py).
-table = tf.ingest([{"name": "Alice", "age": 30}])
-print("--- tf.ingest() returns a Table:")
+# tfmt.ingest() is the same guessing, but gives you the table model instead of a string (see 07_table_model.py).
+table = tfmt.ingest([{"name": "Alice", "age": 30}])
+print("--- tfmt.ingest() returns a Table:")
 print("    headers:", [column.header for column in table.columns], " rows:", len(table.rows))

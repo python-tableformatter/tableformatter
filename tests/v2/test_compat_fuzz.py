@@ -4,7 +4,7 @@ import random
 import oracle
 import pytest
 
-import tableformatter as tf
+import tableformatter as tfmt
 from tableformatter import compat
 from tableformatter.model import ColumnAlignment, WrapMode
 
@@ -59,7 +59,7 @@ def _case(rng):
             if rng.random() < 0.25:
                 options[name] = rng.choice(choices)
         if kind == "number" and rng.random() < 0.4:
-            options["formatter"] = tf.FormatCommas()
+            options["formatter"] = tfmt.FormatCommas()
         if rng.random() < 0.15:
             options["obj_formatter"] = _summary
             options.pop("formatter", None)  # FormatCommas cannot format the summary text
@@ -67,7 +67,7 @@ def _case(rng):
             options["attrib"] = f"f{i}" if rng.random() < 0.9 else "absent"
             if rng.random() < 0.3:
                 options["formatter"] = _none_marker
-        columns.append(tf.Column(f"Header {i}" if rng.random() < 0.7 else "H", **options))
+        columns.append(tfmt.Column(f"Header {i}" if rng.random() < 0.7 else "H", **options))
 
     entries = []
     for values in rows:
@@ -77,15 +77,15 @@ def _case(rng):
             item = Obj(values) if rng.random() < 0.8 else {f"f{i}": value for i, value in enumerate(values)}
         else:
             item = tuple(values) if rng.random() < 0.8 else list(values)
-        if rng.random() < 0.3 and len(values) == ncols:  # 0.1.x reads tf.Row() options only from full rows
-            item = tf.Row(item, text_color="<C>") if use_objects else tf.Row(*item, text_color="<C>")
+        if rng.random() < 0.3 and len(values) == ncols:  # 0.1.x reads tfmt.Row() options only from full rows
+            item = tfmt.Row(item, text_color="<C>") if use_objects else tfmt.Row(*item, text_color="<C>")
         entries.append(item)
 
     if not use_objects and rng.random() < 0.15:
         columns = None
         # Without columns 0.1.x counted a tagged row's options as one more column; 2.0 does not.
-        entries = [e.values if isinstance(e, tf.Row) else e for e in entries]
-    grid = rng.choice([tf.FancyGrid(), tf.SparseGrid(), tf.AlternatingRowGrid("", "")])
+        entries = [e.values if isinstance(e, tfmt.Row) else e for e in entries]
+    grid = rng.choice([tfmt.FancyGrid(), tfmt.SparseGrid(), tfmt.AlternatingRowGrid("", "")])
     options = {}
     if columns is not None and not use_objects and rng.random() < 0.5:
         options = {"cell_padding": rng.randint(0, 3), "max_column_width": rng.randint(0, 10),
@@ -102,7 +102,7 @@ def _check_cases():
         if options:
             formatter = oracle.table_formatter(columns, grid_style=grid, row_tagger=tagger, **options)
             expected = formatter.generate_table([oracle.entry(e) for e in entries])
-            actual = tf.TableFormatter(columns, grid_style=grid, row_tagger=tagger, **options).generate_table(entries)
+            actual = tfmt.TableFormatter(columns, grid_style=grid, row_tagger=tagger, **options).generate_table(entries)
         else:
             expected = oracle.generate_table(entries, columns, grid_style=grid, row_tagger=tagger)
             actual = compat.generate_table(entries, columns, grid_style=grid, row_tagger=tagger)
@@ -122,11 +122,11 @@ def test_random_transposed_tables_match_0_1_x():
         ncols = rng.randint(1, 5)
         columns = [f"Header {i}" if rng.random() < 0.7 else "H" for i in range(ncols)]
         entries = [tuple(rng.choice(TEXT + NUMBERS) for _ in range(ncols)) for _ in range(rng.randint(0, 6))]
-        grid = rng.choice([tf.FancyGrid(), tf.SparseGrid(), tf.AlternatingRowGrid("", "")])
+        grid = rng.choice([tfmt.FancyGrid(), tfmt.SparseGrid(), tfmt.AlternatingRowGrid("", "")])
         options = {"transpose": True, "row_show_header": rng.random() < 0.4}
-        if options["row_show_header"] and isinstance(grid, tf.SparseGrid):
+        if options["row_show_header"] and isinstance(grid, tfmt.SparseGrid):
             continue  # 2.0 lets a grid without a header hide the header row here too
-        actual = tf.TableFormatter(columns, grid_style=grid, **options).generate_table(entries)
+        actual = tfmt.TableFormatter(columns, grid_style=grid, **options).generate_table(entries)
         try:
             expected = oracle.table_formatter(columns, grid_style=grid, **options).generate_table(entries)
         except IndexError:
@@ -143,7 +143,7 @@ def test_random_tables_match_0_1_x():
 def test_random_tables_match_0_1_x_with_colorama():
     pytest.importorskip("colorama")
     try:
-        tf.TableColors.set_color_library("colorama")
+        tfmt.TableColors.set_color_library("colorama")
         _check_cases()
     finally:
-        tf.TableColors.set_color_library("none")
+        tfmt.TableColors.set_color_library("none")

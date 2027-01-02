@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # coding=utf-8
-import tableformatter as tf
+import tableformatter as tfmt
 from tableformatter import generate_table
 
 rows = [('A1', 'A2', 'A3', 'A4'),
@@ -10,14 +10,14 @@ rows = [('A1', 'A2', 'A3', 'A4'),
 
 columns = ('Col1', 'Col2', 'Col3', 'Col4')
 
-tf.TableColors.set_color_library('None')
+tfmt.TableColors.set_color_library('None')
 with open('table_none.txt', mode='w') as outfile:
-    print(generate_table(rows, columns, grid_style=tf.FancyGrid()), file=outfile)
+    print(generate_table(rows, columns, grid_style=tfmt.FancyGrid()), file=outfile)
 
-tf.TableColors.set_color_library('colorama')
+tfmt.TableColors.set_color_library('colorama')
 with open('table_colorama.txt', mode='w') as outfile:
-    print(generate_table(rows, columns, grid_style=tf.FancyGrid()), file=outfile)
+    print(generate_table(rows, columns, grid_style=tfmt.FancyGrid()), file=outfile)
 
-tf.TableColors.set_color_library('colored')
+tfmt.TableColors.set_color_library('colored')
 with open('table_colored.txt', mode='w') as outfile:
-    print(generate_table(rows, columns, grid_style=tf.FancyGrid()), file=outfile)
+    print(generate_table(rows, columns, grid_style=tfmt.FancyGrid()), file=outfile)

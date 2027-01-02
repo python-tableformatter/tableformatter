@@ -1,6 +1,6 @@
 """Draw a table for rows that arrive over time, without waiting for the last one.
 
-Column widths depend on every cell, so a stream cannot know them in advance. tf.stream() reads the first `sample`
+Column widths depend on every cell, so a stream cannot know them in advance. tfmt.stream() reads the first `sample`
 rows, works out the columns and widths from those, and draws them. Every later row is drawn as soon as it
 arrives, at the widths already fixed: a wider value wraps or is truncated by its column's wrap mode, and a key
 that first appears after the sample is not a column.
@@ -38,12 +38,12 @@ def stream(rows: Any,
            inspectors: Sequence[ItemInspector] = ()) -> Iterator[str]:
     """Yield a table piece by piece as its rows arrive.
 
-        for chunk in tf.stream(records):
+        for chunk in tfmt.stream(records):
             sys.stdout.write(chunk)
 
     The first chunk holds the top border, the header and the first `sample` rows; then comes one chunk per row;
     the last chunk is the bottom border. Every chunk is whole lines. Joined together, the chunks are exactly
-    what tf.ingest(rows, columns, sample=sample).render() gives.
+    what tfmt.ingest(rows, columns, sample=sample).render() gives.
 
     :param rows: an iterable of row items, read lazily. Anything else (a dict, a DataFrame, a single object)
         is not a stream and is drawn whole, as one chunk.

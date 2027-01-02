@@ -1,4 +1,4 @@
-import tableformatter as tf
+import tableformatter as tfmt
 
 # Make results reproducible regardless of which colour libraries are installed.
-tf.TableColors.set_color_library('none')
+tfmt.TableColors.set_color_library('none')

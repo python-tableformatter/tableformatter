@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-import tableformatter as tf
+import tableformatter as tfmt
 from tableformatter import Palette
 from tableformatter.model import Style
 
@@ -37,37 +37,37 @@ def test_palette_for_missing_library_raises(monkeypatch):
 
 
 def test_renderer_palette_is_per_renderer_and_leaves_globals_and_grid_alone():
-    grid = tf.AlternatingRowGrid()
-    t = tf.ingest([("a",), ("b",)], columns=["H"])
+    grid = tfmt.AlternatingRowGrid()
+    t = tfmt.ingest([("a",), ("b",)], columns=["H"])
     t.rows[0].style = Style(text_color="<C>")
     palette = Palette(bold="<B>", reset="<R>", bg_row="<ALT>", bg_reset="<BR>")
-    out = t.render(tf.BuiltinRenderer(grid=grid, palette=palette))
+    out = t.render(tfmt.BuiltinRenderer(grid=grid, palette=palette))
     assert "<B>H" in out and "<C>a <R>" in out and "<ALT>" in out
-    assert tf.TableColors.BOLD == "" and grid.palette is None
+    assert tfmt.TableColors.BOLD == "" and grid.palette is None
 
 
 def test_renderer_palette_by_library_name():
     colorama = pytest.importorskip("colorama")
-    out = tf.ingest([("a",)], columns=["H"]).render(tf.BuiltinRenderer(palette="colorama"))
+    out = tfmt.ingest([("a",)], columns=["H"]).render(tfmt.BuiltinRenderer(palette="colorama"))
     assert colorama.Style.BRIGHT in out
 
 
 def test_table_colors_global_still_works():
     colorama = pytest.importorskip("colorama")
     try:
-        tf.TableColors.set_color_library("colorama")
-        assert tf.TableColors.TEXT_COLOR_YELLOW == colorama.Fore.LIGHTYELLOW_EX
-        assert tf.TableColors.palette() == Palette.for_library("colorama")
-        assert colorama.Style.BRIGHT in tf.ingest([("a",)], columns=["H"]).render()
+        tfmt.TableColors.set_color_library("colorama")
+        assert tfmt.TableColors.TEXT_COLOR_YELLOW == colorama.Fore.LIGHTYELLOW_EX
+        assert tfmt.TableColors.palette() == Palette.for_library("colorama")
+        assert colorama.Style.BRIGHT in tfmt.ingest([("a",)], columns=["H"]).render()
     finally:
-        tf.TableColors.set_color_library("none")
+        tfmt.TableColors.set_color_library("none")
 
 
 def test_an_escape_code_colour_is_reset_even_when_the_palette_has_no_reset():
-    table = tf.ingest([tf.Row("a", "x", text_color="\x1b[31m"), tf.Row("b", "y", text_color="<plain marker>")],
-                      columns=["A", "B"])
-    out = table.render(tf.BuiltinRenderer(grid=tf.FancyGrid(), palette=tf.Palette()))
+    table = tfmt.ingest([tfmt.Row("a", "x", text_color="\x1b[31m"), tfmt.Row("b", "y", text_color="<plain marker>")],
+                        columns=["A", "B"])
+    out = table.render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette=tfmt.Palette()))
     assert "│ \x1b[31mx \x1b[0m║" in out  # the colour would otherwise run on into the border and the next lines
     assert "│ <plain marker>y ║" in out   # text that is not an escape sequence has nothing to reset
-    out = table.render(tf.BuiltinRenderer(grid=tf.FancyGrid(), palette=tf.Palette(reset="<R>")))
+    out = table.render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette=tfmt.Palette(reset="<R>")))
     assert "│ \x1b[31mx <R>║" in out

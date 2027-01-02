@@ -7,10 +7,10 @@ your own objects, or a mix of them, and it works out sensible rows and columns. 
 got wrong: headers, widths, wrapping, alignment, colours, value formatting, grid style.
 
 ```Python
-import tableformatter as tf
+import tableformatter as tfmt
 
 people = [{"name": "Alice", "age": 30}, {"name": "Bob", "city": "Rome"}]
-print(tf.generate_table(people, grid_style=tf.FancyGrid()))
+print(tfmt.generate_table(people, grid_style=tfmt.FancyGrid()))
 ```
 ```
 ╔═══════╤═════╤══════╗
@@ -33,7 +33,7 @@ print(tf.generate_table(people, grid_style=tf.FancyGrid()))
 - **Nested data.** Show a nested value as text, flatten it into columns, or draw it as a table inside its cell.
 - **Sizing.** Column widths are measured for you. Fit a table to a width or to the terminal. Measure only a
   sample of a large table. Stream rows as they arrive.
-- **A table model.** `tf.ingest()` returns a `Table` of columns, rows and cells that you can inspect and change
+- **A table model.** `tfmt.ingest()` returns a `Table` of columns, rows and cells that you can inspect and change
   before drawing.
 - **Renderers.** The built-in text renderer, or [Rich](https://github.com/Textualize/rich) as an optional extra.
 - Wide (East Asian) characters, emoji and text that already contains colour codes are measured correctly.
@@ -55,7 +55,7 @@ The [examples](examples) directory has one runnable program per topic, and what 
 |---|---|
 | `01_hand_it_anything.py` | every input shape and the table it becomes |
 | `02_objects_and_classes.py` | dataclasses, attrs, pydantic, NamedTuples, plain classes, picking columns by name |
-| `03_self_describing_classes.py` | `Annotated[..., tf.Col()]`, field metadata, `@tf.column`, `__tableformatter__` |
+| `03_self_describing_classes.py` | `Annotated[..., tfmt.Col()]`, field metadata, `@tfmt.column`, `__tableformatter__` |
 | `04_columns_and_formatting.py` | widths, wrap modes, alignment, formatters, row and cell options |
 | `05_type_formatters.py` | formatting by value type, globally or per table |
 | `06_nested_data.py` | flattening and nested tables |
@@ -84,21 +84,21 @@ With no `columns` argument:
 | rows of different kinds | one table; columns of the same name are shared |
 
 Guessing is safe: it never calls a method of your objects, a property that raises is a blank cell, and strings
-are never split into characters. `None` is a blank cell. Add your own rules with `tf.register_handler()` (for a
-container type) and `tf.register_inspector()` (for a row type).
+are never split into characters. `None` is a blank cell. Add your own rules with `tfmt.register_handler()` (for a
+container type) and `tfmt.register_inspector()` (for a row type).
 
 ## Choosing and formatting columns
-A column is a header string or a `tf.Column`. A plain name selects the dict key or attribute of that name; over
+A column is a header string or a `tfmt.Column`. A plain name selects the dict key or attribute of that name; over
 tuples it is just the header for that position.
 
 ```Python
 columns = [
-    tf.Column("Item", width=10, wrap_mode=tf.WrapMode.TRUNCATE_END),
-    tf.Column("Stock", formatter=tf.FormatCommas(), cell_halign=tf.ColumnAlignment.AlignRight),
-    tf.Column("Price", formatter=lambda price: f"${price:,.2f}", cell_halign=tf.ColumnAlignment.AlignRight),
-    tf.Column("Notes", width=28, wrap_mode=tf.WrapMode.WRAP_WITH_INDENT, wrap_prefix="  "),
+    tfmt.Column("Item", width=10, wrap_mode=tfmt.WrapMode.TRUNCATE_END),
+    tfmt.Column("Stock", formatter=tfmt.FormatCommas(), cell_halign=tfmt.ColumnAlignment.AlignRight),
+    tfmt.Column("Price", formatter=lambda price: f"${price:,.2f}", cell_halign=tfmt.ColumnAlignment.AlignRight),
+    tfmt.Column("Notes", width=28, wrap_mode=tfmt.WrapMode.WRAP_WITH_INDENT, wrap_prefix="  "),
 ]
-print(tf.generate_table(rows, columns, grid_style=tf.FancyGrid()))
+print(tfmt.generate_table(rows, columns, grid_style=tfmt.FancyGrid()))
 ```
 ```
 ╔════════════╤═══════════╤═══════════╤══════════════════════════════╗
@@ -114,41 +114,41 @@ print(tf.generate_table(rows, columns, grid_style=tf.FancyGrid()))
 ╚════════════╧═══════════╧═══════════╧══════════════════════════════╝
 ```
 
-`tf.Column` options: `header`, `width` (maximum), `min_width`, `attrib` (the attribute or key to read; a method
+`tfmt.Column` options: `header`, `width` (maximum), `min_width`, `attrib` (the attribute or key to read; a method
 named here is called), `obj_formatter` (a function of the whole row object), `formatter` (a function of the
 value), `wrap_mode`, `wrap_prefix`, `cell_padding`, `cell_halign`, `cell_valign`, `header_halign`,
 `header_valign`, `nesting`, `style`.
 
 Wrap modes: `WRAP`, `WRAP_WITH_INDENT`, `TRUNCATE_END`, `TRUNCATE_FRONT`, `TRUNCATE_MIDDLE`, `TRUNCATE_HARD`.
 
-Rows: wrap a row in `tf.Row(..., text_color=...)`, or pass `row_tagger=function` to decide per row.
+Rows: wrap a row in `tfmt.Row(..., text_color=...)`, or pass `row_tagger=function` to decide per row.
 
 ### Formatting by type
 ```Python
-tf.register_formatter(datetime.datetime, lambda d: d.strftime("%d %b %H:%M"))   # every table
+tfmt.register_formatter(datetime.datetime, lambda d: d.strftime("%d %b %H:%M"))   # every table
 table.formatters[decimal.Decimal] = lambda d: f"{d:,.2f}"                       # this table only
 ```
 For each cell the first of these that exists is used: the cell's formatter, the column's formatter, the table's
 formatter for the value's type, the global formatter for the type, the nesting mode, `str()`. A formatter for a
 class serves its subclasses; the most specific class wins. Two exceptions avoid surprises: an `int` formatter
 does not format `True` and `False`, and an `int` or `str` formatter does not format enum members; register one
-for `bool`, `enum.Enum` or the enum class instead. `tf.FormatBytes()` and `tf.FormatCommas()` are included.
+for `bool`, `enum.Enum` or the enum class instead. `tfmt.FormatBytes()` and `tfmt.FormatCommas()` are included.
 
 ## Self-describing classes
 ```Python
 @dataclasses.dataclass
 class File:
-    name: Annotated[str, tf.Col("File name", width=16, wrap_mode=tf.WrapMode.TRUNCATE_MIDDLE)]
-    size: Annotated[int, tf.Col("Size", formatter=tf.FormatBytes(), align=tf.ColumnAlignment.AlignRight)]
+    name: Annotated[str, tfmt.Col("File name", width=16, wrap_mode=tfmt.WrapMode.TRUNCATE_MIDDLE)]
+    size: Annotated[int, tfmt.Col("Size", formatter=tfmt.FormatBytes(), align=tfmt.ColumnAlignment.AlignRight)]
     owner: str = dataclasses.field(default="root", metadata={"tableformatter": {"header": "Owner"}})
     checksum: str = dataclasses.field(default="", repr=False)      # hidden, as from repr()
 
     @property
-    @tf.column("Kind")
+    @tfmt.column("Kind")
     def kind(self):
         return self.name.rsplit(".", 1)[-1]
 
-print(tf.generate_table(files, grid_style=tf.FancyGrid()))
+print(tfmt.generate_table(files, grid_style=tfmt.FancyGrid()))
 ```
 ```
 ╔══════════════════╤═══════════╤═══════╤══════╗
@@ -160,11 +160,11 @@ print(tf.generate_table(files, grid_style=tf.FancyGrid()))
 ╚══════════════════╧═══════════╧═══════╧══════╝
 ```
 
-- `Annotated[T, tf.Col(...)]` on a field. `tf.Col` options: `header`, `formatter`, `align`, `header_align`,
+- `Annotated[T, tfmt.Col(...)]` on a field. `tfmt.Col` options: `header`, `formatter`, `align`, `header_align`,
   `width`, `min_width`, `wrap_mode`, `nesting`, `hidden`, `order`, `description`.
 - Field metadata under the key `"tableformatter"` (dataclasses and attrs `metadata`, pydantic
   `json_schema_extra`): the same options as a plain dict, so the module need not import tableformatter.
-- `@tf.column("Header", ...)` on a property or a method without arguments. A marked method is the only kind
+- `@tfmt.column("Header", ...)` on a property or a method without arguments. A marked method is the only kind
   guessing calls; it can also be asked for by name (`columns=["name", "area"]`).
 - A class attribute `__tableformatter__ = {"include": [...], "exclude": [...], "order": [...],
   "columns": {name: options}, "row": {"text_color": colour_or_function}}`. Annotate it `ClassVar[dict]` in a
@@ -174,15 +174,15 @@ print(tf.generate_table(files, grid_style=tf.FancyGrid()))
   `__match_args__`, class annotations.
 
 A misspelt key or option raises `TypeError` naming the class and field. After changing a class's annotations
-at run time, call `tf.clear_cache()`.
+at run time, call `tfmt.clear_cache()`.
 
-Columns given at the call win over all of these. `tf.ingest(..., annotations=False, standard_signals=False,
+Columns given at the call win over all of these. `tfmt.ingest(..., annotations=False, standard_signals=False,
 properties=False)` turns each source off.
 
 ## Nested data
 ```Python
-tf.Column("address", nesting="flatten")    # address.city, address.zip become columns
-tf.Column("address", nesting="nested")     # a table inside the cell
+tfmt.Column("address", nesting="flatten")    # address.city, address.zip become columns
+tfmt.Column("address", nesting="nested")     # a table inside the cell
 table.nesting_depth = 1                    # nest every container value, to this depth
 table.flatten("address")                   # flatten after the fact (a header, a position or the Column);
                                            # returns the new columns
@@ -207,60 +207,60 @@ the original header, beside the new ones.
 
 ## The table model
 ```Python
-table = tf.ingest(data, columns=None)     # the same guessing as generate_table, but returns a Table
+table = tfmt.ingest(data, columns=None)     # the same guessing as generate_table, but returns a Table
 table.columns[0].header = "Server"
-table.columns[2].formatter = tf.FormatBytes()
+table.columns[2].formatter = tfmt.FormatBytes()
 table.rows.sort(key=lambda row: row.item["memory"])
-table.rows[0].style = tf.Style(text_color=tf.TableColors.TEXT_COLOR_RED)
-table.rows[0].cell(table.columns[1]).style = tf.Style(cell_halign=tf.ColumnAlignment.AlignRight)
-table.style = tf.Style(max_width=30)       # options for every column
+table.rows[0].style = tfmt.Style(text_color=tfmt.TableColors.TEXT_COLOR_RED)
+table.rows[0].cell(table.columns[1]).style = tfmt.Style(cell_halign=tfmt.ColumnAlignment.AlignRight)
+table.style = tfmt.Style(max_width=30)       # options for every column
 table.show_header = False                  # None (automatic), True or False
 table.row_header = True                    # draw the first column as headers
 print(table.transpose().render())          # a new Table with rows and columns swapped
 ```
 Style precedence, most specific first: cell, row, column, table, built-in defaults. Padding belongs to a whole
-column, so it is read from the column and the table only. `tf.generate_table(..., transpose=True)` is the
+column, so it is read from the column and the table only. `tfmt.generate_table(..., transpose=True)` is the
 one-call form of transposing. The style of a `row_header` column does not travel into the transposed table:
 its cells become headers there.
 
-A column reads its value through an accessor. `tf.Column("Total", accessor=tf.CallableAccessor(function))`
-sets one directly; `tf.NameAccessor`, `tf.KeyAccessor`, `tf.IndexAccessor`, `tf.AttrAccessor`,
-`tf.ItemAccessor` and `tf.ChainAccessor` are the others, and any object with a `get(item)` method that is
+A column reads its value through an accessor. `tfmt.Column("Total", accessor=tfmt.CallableAccessor(function))`
+sets one directly; `tfmt.NameAccessor`, `tfmt.KeyAccessor`, `tfmt.IndexAccessor`, `tfmt.AttrAccessor`,
+`tfmt.ItemAccessor` and `tfmt.ChainAccessor` are the others, and any object with a `get(item)` method that is
 hashable will do.
 
 ## Widths, sampling and streaming
 ```Python
 table.max_table_width = 80                               # the widest columns are narrowed first, and wrap
-table.render(tf.BuiltinRenderer(width="terminal"))       # or a number; overrides the table's setting
+table.render(tfmt.BuiltinRenderer(width="terminal"))       # or a number; overrides the table's setting
 
-tf.ingest(rows, sample=100)                              # measure the first 100 rows only
+tfmt.ingest(rows, sample=100)                              # measure the first 100 rows only
 
-for chunk in tf.stream(row_source, sample=20):           # draw rows as they arrive
+for chunk in tfmt.stream(row_source, sample=20):           # draw rows as they arrive
     sys.stdout.write(chunk)
 ```
 Known limits when columns get very narrow: the truncating wrap modes count characters, so wide (East Asian)
 text can overrun a narrowed column; text containing colour codes is wrapped without regard to them; and a table
 nested in a cell is never narrowed, so its column keeps the nested table's width.
 
-`tf.stream()` reads the first `sample` rows to settle the columns and widths, draws them, then draws each later
+`tfmt.stream()` reads the first `sample` rows to settle the columns and widths, draws them, then draws each later
 row at once. A later value that is wider wraps or is truncated; a key first seen after the sample is not a
-column. The chunks joined together are exactly the sampled render. `tf.stream()` takes `columns`, `grid_style`,
+column. The chunks joined together are exactly the sampled render. `tfmt.stream()` takes `columns`, `grid_style`,
 `palette`, `width`, `style`, `formatters`, `nesting_depth`, `row_header` and `show_header`.
 
 ## Grids and colours
-`tf.AlternatingRowGrid()` (the default: shaded alternate rows), `tf.FancyGrid()`, `tf.SparseGrid()`,
-`tf.InnerGrid()`; subclass `tf.Grid` for your own. Pass one as `grid_style=`, or call
-`tf.set_default_grid(grid)`.
+`tfmt.AlternatingRowGrid()` (the default: shaded alternate rows), `tfmt.FancyGrid()`, `tfmt.SparseGrid()`,
+`tfmt.InnerGrid()`; subclass `tfmt.Grid` for your own. Pass one as `grid_style=`, or call
+`tfmt.set_default_grid(grid)`.
 
-Colours are escape-sequence strings. `tf.TableColors.TEXT_COLOR_RED` (and `_GREEN`, `_BLUE`, `_YELLOW`,
-`_WHITE`) come from the installed colour library; choose it with `tf.TableColors.set_color_library("colorama")`
-(or `"colored"`, `"none"`). For one renderer only: `tf.BuiltinRenderer(grid=..., palette="none")` or
-`palette=tf.Palette(...)`.
+Colours are escape-sequence strings. `tfmt.TableColors.TEXT_COLOR_RED` (and `_GREEN`, `_BLUE`, `_YELLOW`,
+`_WHITE`) come from the installed colour library; choose it with `tfmt.TableColors.set_color_library("colorama")`
+(or `"colored"`, `"none"`). For one renderer only: `tfmt.BuiltinRenderer(grid=..., palette="none")` or
+`palette=tfmt.Palette(...)`.
 
 ## Rich
 ```Python
-print(table.render(tf.RichRenderer(box=rich.box.ROUNDED)))    # a string
-console.print(tf.to_rich(table, title="People"))              # a rich.table.Table for your own Console
+print(table.render(tfmt.RichRenderer(box=rich.box.ROUNDED)))    # a string
+console.print(tfmt.to_rich(table, title="People"))              # a rich.table.Table for your own Console
 ```
 Headers, alignment, widths, truncation, formatters, row colours and nested tables carry over. Rich has no
 equivalent of the built-in grid classes (use its `box`), the wrap indent prefix, front or middle truncation,
@@ -285,7 +285,7 @@ With **no columns given**, these inputs are now read differently, on purpose:
 
 And a plain column name now selects the dict key or attribute of that name when any row has it (0.1.x treated
 names as labels for positions). One 0.1.x rule is kept only in `generate_table()` and `TableFormatter`: there,
-`attrib=` prefers an attribute of the row to a dict key of the same name, while `tf.ingest()` prefers the key.
+`attrib=` prefers an attribute of the row to a dict key of the same name, while `tfmt.ingest()` prefers the key.
 The full list of differences is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License

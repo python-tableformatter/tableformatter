@@ -28,10 +28,10 @@ BACKGROUNDS = {100: "#2c3042", 40: "#12131a"}
 SETUP = '''
 import dataclasses, datetime, enum, sys
 from typing import Annotated
-import tableformatter as tf
-tf.TableColors.set_color_library("colorama")
-tf.set_default_grid(tf.AlternatingRowGrid())
-RED, GREEN = tf.TableColors.TEXT_COLOR_RED, tf.TableColors.TEXT_COLOR_GREEN
+import tableformatter as tfmt
+tfmt.TableColors.set_color_library("colorama")
+tfmt.set_default_grid(tfmt.AlternatingRowGrid())
+RED, GREEN = tfmt.TableColors.TEXT_COLOR_RED, tfmt.TableColors.TEXT_COLOR_GREEN
 servers = [
     {"host": "web-1", "cpu": 0.42, "memory": 6_871_947_673, "up": True},
     {"host": "web-2", "cpu": 0.97, "memory": 15_032_385_536, "up": True},
@@ -57,47 +57,47 @@ FRAMES = [
         servers = [{"host": "web-1", "cpu": 0.42, "memory": 6871947673, "up": True},
                    {"host": "web-2", "cpu": 0.97, ...}, ...]
 
-        print(tf.generate_table(servers))
-    ''', "print(tf.generate_table(servers))"),
+        print(tfmt.generate_table(servers))
+    ''', "print(tfmt.generate_table(servers))"),
     ("Choose and format columns", '''
         columns = [
             "host",
-            tf.Column("CPU", attrib="cpu", formatter="{:.0%}".format,
-                      cell_halign=tf.ColumnAlignment.AlignRight),
-            tf.Column("Memory", attrib="memory", formatter=tf.FormatBytes(),
-                      cell_halign=tf.ColumnAlignment.AlignRight),
+            tfmt.Column("CPU", attrib="cpu", formatter="{:.0%}".format,
+                        cell_halign=tfmt.ColumnAlignment.AlignRight),
+            tfmt.Column("Memory", attrib="memory", formatter=tfmt.FormatBytes(),
+                        cell_halign=tfmt.ColumnAlignment.AlignRight),
         ]
-        rows = [tf.Row(s, text_color=RED) if s["cpu"] > 0.9 else s for s in servers]
-        print(tf.generate_table(rows, columns))
+        rows = [tfmt.Row(s, text_color=RED) if s["cpu"] > 0.9 else s for s in servers]
+        print(tfmt.generate_table(rows, columns))
     ''', None),
     ("Classes can describe themselves", '''
         @dataclasses.dataclass
         class File:
-            name: Annotated[str, tf.Col("File", width=14,
-                                        wrap_mode=tf.WrapMode.TRUNCATE_MIDDLE)]
-            size: Annotated[int, tf.Col("Size", formatter=tf.FormatBytes(),
-                                        align=tf.ColumnAlignment.AlignRight)]
+            name: Annotated[str, tfmt.Col("File", width=14,
+                                          wrap_mode=tfmt.WrapMode.TRUNCATE_MIDDLE)]
+            size: Annotated[int, tfmt.Col("Size", formatter=tfmt.FormatBytes(),
+                                          align=tfmt.ColumnAlignment.AlignRight)]
             checksum: str = dataclasses.field(default="", repr=False)   # hidden
 
             @property
-            @tf.column("Kind")
+            @tfmt.column("Kind")
             def kind(self):
                 return self.name.rsplit(".", 1)[-1]
 
-        print(tf.generate_table([File("annual report v3.pdf", 3_400_000),
-                                 File("notes.txt", 812)]))
+        print(tfmt.generate_table([File("annual report v3.pdf", 3_400_000),
+                                   File("notes.txt", 812)]))
     ''', None),
     ("Nested data: tables inside cells, or flattened", '''
-        table = tf.ingest(orders)          # dicts holding a dict and a list of dicts
+        table = tfmt.ingest(orders)          # dicts holding a dict and a list of dicts
         table.nesting_depth = 1
         print(table.render())
 
-        table = tf.ingest(orders, ["id", tf.Column("customer", nesting="flatten")])
+        table = tfmt.ingest(orders, ["id", tfmt.Column("customer", nesting="flatten")])
         print(table.render())
     ''', None),
     ("A table model you can change, and transpose", '''
-        table = tf.ingest(servers)
-        table.columns[2].formatter = tf.FormatBytes()
+        table = tfmt.ingest(servers)
+        table.columns[2].formatter = tfmt.FormatBytes()
         table.formatters[bool] = lambda up: "yes" if up else "NO"
         table.rows[2].style.text_color = RED
         table.row_header = True
@@ -105,21 +105,21 @@ FRAMES = [
         print(table.transpose().render())
     ''', None),
     ("Fit a width, and stream rows as they arrive", '''
-        table = tf.ingest(notes, ["Item", "Description"])
+        table = tfmt.ingest(notes, ["Item", "Description"])
         table.max_table_width = 44                 # or BuiltinRenderer(width="terminal")
         print(table.render())
 
-        for chunk in tf.stream(readings(), ["Time", "Host", "Event"], sample=1,
-                               grid_style=tf.FancyGrid()):
+        for chunk in tfmt.stream(readings(), ["Time", "Host", "Event"], sample=1,
+                                 grid_style=tfmt.FancyGrid()):
             sys.stdout.write(chunk)                # widths are fixed by the first row
     ''', None),
     ("Or draw it with Rich", '''
         import rich.box
 
-        table = tf.ingest(servers)
-        table.columns[2].formatter = tf.FormatBytes()
+        table = tfmt.ingest(servers)
+        table.columns[2].formatter = tfmt.FormatBytes()
         table.rows[1].style.text_color = RED
-        print(table.render(tf.RichRenderer(box=rich.box.ROUNDED, color=True, title="Servers")))
+        print(table.render(tfmt.RichRenderer(box=rich.box.ROUNDED, color=True, title="Servers")))
     ''', None),
 ]
 

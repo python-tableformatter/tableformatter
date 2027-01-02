@@ -6,8 +6,8 @@ class_info(cls) reads what a class says about itself and turns it into columns:
 - for plain classes, __match_args__ and class-level annotations, then (per instance) public attributes, then
   properties;
 - standard signals those libraries already carry (repr=False, pydantic title/description/exclude...);
-- tableformatter's own annotations: Annotated[..., tf.Col(...)], field metadata under the "tableformatter" key,
-  @tf.column on a property or a no-argument method, and a __tableformatter__ class attribute.
+- tableformatter's own annotations: Annotated[..., tfmt.Col(...)], field metadata under the "tableformatter" key,
+  @tfmt.column on a property or a no-argument method, and a __tableformatter__ class attribute.
 
 Nothing here imports attrs or pydantic, and nothing calls user code: a class is only inspected.
 """
@@ -28,7 +28,7 @@ _ROW_KEYS = ("text_color",)
 
 
 class Col:
-    """Column options attached to a field: in Annotated[...], in field metadata, or through @tf.column.
+    """Column options attached to a field: in Annotated[...], in field metadata, or through @tfmt.column.
 
     Every option is optional; one left as None is decided by the next source down (standard metadata, then
     guessing). `align` is the horizontal alignment of the cells, and of the header unless `header_align` is given.
@@ -86,11 +86,11 @@ class Col:
 def column(header: Any = None, **options: Any) -> Any:
     """Mark a property or a no-argument method as a table column.
 
-    @tf.column("Area", align=...) goes directly on the function, under @property if there is one. It also works
-    bare (@tf.column) and above @property. A marked method is the only kind of method guessing will call.
+    @tfmt.column("Area", align=...) goes directly on the function, under @property if there is one. It also works
+    bare (@tfmt.column) and above @property. A marked method is the only kind of method guessing will call.
     """
     if callable(header) or isinstance(header, property):
-        return _mark(header, Col())  # used bare: @tf.column
+        return _mark(header, Col())  # used bare: @tfmt.column
     col = Col(header, **options)
     return lambda target: _mark(target, col)
 
@@ -238,7 +238,7 @@ def _class_annotations(cls: type) -> list[str]:
 
 
 def _annotated_markers(cls: type) -> dict[str, Col]:
-    """tf.Col markers found in Annotated[...] hints. Hints that cannot be resolved are simply skipped."""
+    """tfmt.Col markers found in Annotated[...] hints. Hints that cannot be resolved are simply skipped."""
     try:
         hints = typing.get_type_hints(cls, include_extras=True)
     except Exception:  # a forward reference to something that does not exist, for example

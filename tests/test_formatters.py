@@ -6,11 +6,11 @@ Unit testing of tableformatter with simple cases
 """
 import pytest
 
-import tableformatter as tf
+import tableformatter as tfmt
 
 # Make the test results reproducible regardless of what color libraries are installed
-tf.TableColors.set_color_library('none')
-tf.set_default_grid(tf.AlternatingRowGrid('', '', ''))
+tfmt.TableColors.set_color_library('none')
+tfmt.set_default_grid(tfmt.AlternatingRowGrid('', '', ''))
 
 
 class MyRowObject(object):
@@ -108,14 +108,14 @@ def test_fmt_obj_rows():
             MyRowObject(1234567890, 1234567890, 7, 5),
             MyRowObject(1234567890123, 1234567890123, 7, 5)]
 
-    columns = (tf.Column('First', width=20, attrib='field1', formatter=tf.FormatBytes(),
-                         cell_halign=tf.ColumnAlignment.AlignRight),
-               tf.Column('Second', attrib='field2', formatter=tf.FormatCommas(),
-                         cell_halign=tf.ColumnAlignment.AlignRight),
-               tf.Column('Num 1', width=3, attrib='get_field3'),
-               tf.Column('Num 2', attrib='field4'),
-               tf.Column('Multiplied', obj_formatter=multiply))
-    table = tf.generate_table(rows, columns)
+    columns = (tfmt.Column('First', width=20, attrib='field1', formatter=tfmt.FormatBytes(),
+                           cell_halign=tfmt.ColumnAlignment.AlignRight),
+               tfmt.Column('Second', attrib='field2', formatter=tfmt.FormatCommas(),
+                           cell_halign=tfmt.ColumnAlignment.AlignRight),
+               tfmt.Column('Num 1', width=3, attrib='get_field3'),
+               tfmt.Column('Num 2', attrib='field4'),
+               tfmt.Column('Multiplied', obj_formatter=multiply))
+    table = tfmt.generate_table(rows, columns)
     assert table == expected
 
 
@@ -142,12 +142,12 @@ def test_fmt_tuple_rows():
             (1234567890, 1234567890, 7, 5, None),
             (1234567890123, 1234567890123, 7, 5, None)]
 
-    columns = (tf.Column('First', width=20, formatter=tf.FormatBytes(), cell_halign=tf.ColumnAlignment.AlignRight),
-               tf.Column('Second', formatter=tf.FormatCommas(), cell_halign=tf.ColumnAlignment.AlignRight),
-               tf.Column('Num 1'),
-               tf.Column('Num 2', formatter=int2word),
-               tf.Column('Multiplied', obj_formatter=multiply_tuple))
+    columns = (tfmt.Column('First', width=20, formatter=tfmt.FormatBytes(), cell_halign=tfmt.ColumnAlignment.AlignRight),
+               tfmt.Column('Second', formatter=tfmt.FormatCommas(), cell_halign=tfmt.ColumnAlignment.AlignRight),
+               tfmt.Column('Num 1'),
+               tfmt.Column('Num 2', formatter=int2word),
+               tfmt.Column('Multiplied', obj_formatter=multiply_tuple))
 
-    table = tf.generate_table(rows, columns)
+    table = tfmt.generate_table(rows, columns)
 
     assert table == expected

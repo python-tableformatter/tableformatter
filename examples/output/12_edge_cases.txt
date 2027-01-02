@@ -233,7 +233,7 @@
 ╚═══╧═══╝
 
 ''
---- a 0.1.x option tuple given to ingest() raises TypeError: columns must be header strings or tf.Column objects, not tuple. The 0.1.x (name, options) tuples work with tf.generate_table().
+--- a 0.1.x option tuple given to ingest() raises TypeError: columns must be header strings or tfmt.Column objects, not tuple. The 0.1.x (name, options) tuples work with tfmt.generate_table().
 --- an unknown nesting mode raises ValueError: 'sideways' is not a valid Nesting
 --- an unknown column name in TableFormatter raises ValueError: Invalid column name: B
 --- stream(sample=0) raises ValueError: sample must be a whole number of at least 1, not 0

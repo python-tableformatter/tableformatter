@@ -284,7 +284,7 @@ class LabelAccessor:
             return IndexAccessor(self.index).get(item)  # a sequence: its methods and attributes are not fields
         value = AttrAccessor(self.name).get(item)
         if value is MISSING and is_marked_method(item, self.name):
-            return getattr(item, self.name)()  # a method its class marked with @tf.column
+            return getattr(item, self.name)()  # a method its class marked with @tfmt.column
         return value
 
 
@@ -292,7 +292,7 @@ COLUMN_MARK: Final = "__tableformatter_column__"
 
 
 def is_marked_method(item: Any, name: str) -> bool:
-    """Is this the name of a method the item's class marked as a column with @tf.column?"""
+    """Is this the name of a method the item's class marked as a column with @tfmt.column?"""
     member = getattr(type(item), name, None)
     return callable(member) and hasattr(member, COLUMN_MARK)
 
@@ -380,7 +380,7 @@ class Nesting(enum.Enum):
 class Column:
     """A column: its header, how to get its value from a row item, and how to show it.
 
-    The positional arguments are those of the 0.1.x tf.Column(). Display options given here are stored in
+    The positional arguments are those of the 0.1.x tfmt.Column(). Display options given here are stored in
     `style`; `attrib` and `obj_formatter` say where the value comes from and are turned into an accessor when
     the column is bound to data, unless `accessor` is given.
     """

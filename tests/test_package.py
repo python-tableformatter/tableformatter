@@ -1,21 +1,21 @@
 import importlib.metadata
 import importlib.resources
 
-import tableformatter as tf
+import tableformatter as tfmt
 
 
 def test_version_comes_from_package_metadata():
-    assert tf.__version__ == importlib.metadata.version("tableformatter")
+    assert tfmt.__version__ == importlib.metadata.version("tableformatter")
 
 
 def test_default_grid_attribute_tracks_set_default_grid():
-    old = tf.DEFAULT_GRID
-    grid = tf.SparseGrid()
+    old = tfmt.DEFAULT_GRID
+    grid = tfmt.SparseGrid()
     try:
-        tf.set_default_grid(grid)
-        assert tf.DEFAULT_GRID is grid
+        tfmt.set_default_grid(grid)
+        assert tfmt.DEFAULT_GRID is grid
     finally:
-        tf.set_default_grid(old)
+        tfmt.set_default_grid(old)
 
 
 def test_py_typed_ships_in_package():

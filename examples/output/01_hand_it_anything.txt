@@ -164,5 +164,5 @@
 ║ 2  │ 3.5   │ b   ║
 ╚════╧═══════╧═════╝
 
---- tf.ingest() returns a Table:
+--- tfmt.ingest() returns a Table:
     headers: ['name', 'age']  rows: 1

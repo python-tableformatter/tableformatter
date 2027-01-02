@@ -7,7 +7,7 @@
 ║ 2026-12-25 08:05:00 │ HIGH  │ 0.125  │ False │ /var/log/app/second.log │ retry ║
 ╚═════════════════════╧═══════╧════════╧═══════╧═════════════════════════╧═══════╝
 
---- after tf.register_formatter() for datetime, Decimal, bool, None and PurePath
+--- after tfmt.register_formatter() for datetime, Decimal, bool, None and PurePath
 ╔══════════════╤═══════╤══════════╤═════╤════════════╤═══════╗
 ║ when         │ level │ cost     │ ok  │ log        │ note  ║
 ╠══════════════╪═══════╪══════════╪═════╪════════════╪═══════╣
@@ -43,7 +43,7 @@
 ║ 89        │ no   ║
 ╚═══════════╧══════╝
 
---- after tf.unregister_formatter(): back to str()
+--- after tfmt.unregister_formatter(): back to str()
 ╔═════════╤══════╤═════════╗
 ║ Count   │ Flag │ Nothing ║
 ╠═════════╪══════╪═════════╣

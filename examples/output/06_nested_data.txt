@@ -7,7 +7,7 @@
 ║ Bo   │ Address(city='Rome', zip='00100') │ []               ║
 ╚══════╧═══════════════════════════════════╧══════════════════╝
 
---- tf.Column('address', nesting='flatten'): the fields become columns
+--- tfmt.Column('address', nesting='flatten'): the fields become columns
 ╔══════╤══════════════╤═════════════╤══════════════════╗
 ║ name │ address.city │ address.zip │ tags             ║
 ╠══════╪══════════════╪═════════════╪══════════════════╣
@@ -16,7 +16,7 @@
 ║ Bo   │ Rome         │ 00100       │ []               ║
 ╚══════╧══════════════╧═════════════╧══════════════════╝
 
---- tf.Column('address', nesting='nested'): a table inside the cell
+--- tfmt.Column('address', nesting='nested'): a table inside the cell
 ╔══════╤══════════════╤══════════════════╗
 ║ name │ address      │ tags             ║
 ╠══════╪══════════════╪══════════════════╣

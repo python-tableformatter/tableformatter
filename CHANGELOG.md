@@ -2,27 +2,30 @@
 tableformatter 2.0 is a rewrite around one idea: hand it almost any Python data and get a sensible table, then
 adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
 
+The documentation and examples now import the package as `tfmt` (`import tableformatter as tfmt`), because
+`tf` is the usual name for TensorFlow (#45). This is a convention only: any alias works.
+
 * New
     * Guessing for most containers and objects: lists of dicts, dataclasses, attrs classes, pydantic models,
       NamedTuples and plain objects; dicts of lists, of values, of dicts and of objects; single objects and
       values; generators, sets and other iterables; rows of mixed kinds in one table
-    * `tf.ingest()` returns a public table model (`Table`, `Column`, `Row`, `Cell`, `Style`) that can be
+    * `tfmt.ingest()` returns a public table model (`Table`, `Column`, `Row`, `Cell`, `Style`) that can be
       inspected and changed before it is drawn with `table.render()`
-    * Self-describing classes: `Annotated[..., tf.Col(...)]`, a `"tableformatter"` key in field metadata,
-      `@tf.column`, and a `__tableformatter__` class attribute; standard signals from dataclasses, attrs and
+    * Self-describing classes: `Annotated[..., tfmt.Col(...)]`, a `"tableformatter"` key in field metadata,
+      `@tfmt.column`, and a `__tableformatter__` class attribute; standard signals from dataclasses, attrs and
       pydantic (`repr=False`, `title`, `description`, `exclude`, computed fields) are read too
-    * Type formatters: `tf.register_formatter(type, function)` and `Table.formatters`. A formatter for a class
+    * Type formatters: `tfmt.register_formatter(type, function)` and `Table.formatters`. A formatter for a class
       serves its subclasses, except that `int` does not serve `bool`, and `int` and `str` do not serve enums
     * Nested values: `nesting="flatten"` or `"nested"` on a column, `Table.nesting_depth`, `Table.flatten()`
-    * Accessors are public (`tf.NameAccessor`, `tf.KeyAccessor`, `tf.CallableAccessor`...) for columns that
+    * Accessors are public (`tfmt.NameAccessor`, `tfmt.KeyAccessor`, `tfmt.CallableAccessor`...) for columns that
       read their value in a way of your own
     * `Table.transpose()`; transposed tables keep row colours and formatters
     * Fit a table to a width: `Table.max_table_width`, `BuiltinRenderer(width=N)` or `width="terminal"`
     * `sample=N` measures only the first N rows of a large table
-    * `tf.stream()` draws rows as they arrive
-    * Optional Rich renderer: `pip install tableformatter[rich]`, then `tf.RichRenderer()` or `tf.to_rich()`
-    * `tf.InnerGrid`; `tf.Palette` and `BuiltinRenderer(palette=...)` for colours without global state
-    * Your own guessing rules: `tf.register_handler()`, `tf.register_inspector()`
+    * `tfmt.stream()` draws rows as they arrive
+    * Optional Rich renderer: `pip install tableformatter[rich]`, then `tfmt.RichRenderer()` or `tfmt.to_rich()`
+    * `tfmt.InnerGrid`; `tfmt.Palette` and `BuiltinRenderer(palette=...)` for colours without global state
+    * Your own guessing rules: `tfmt.register_handler()`, `tfmt.register_inspector()`
     * `min_width` for columns; per-cell styles and formatters
     * `generate_table()` and `TableFormatter` accept `renderer=`
 * Changed on purpose: input given with **no columns**
@@ -41,16 +44,16 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
     * A list of objects that are not iterable is read by attributes and properties (0.1.x raised an error)
     * A list of plain values under one column name fills that column (0.1.x raised an error)
     * In `generate_table()`, a column with `attrib=` beside plain column names reads dict and object rows by
-      that name, and a `tf.Row` wrapping one dict or object is read by name too (0.1.x showed the dict's keys,
+      that name, and a `tfmt.Row` wrapping one dict or object is read by name too (0.1.x showed the dict's keys,
       or its text, as values)
     * A numpy array of three or more dimensions has a row per first index and an array in each cell
     * A pandas DataFrame keeps each column's own type (0.1.x showed the integers of a mixed frame as `1.0`)
-    * An Enum value shows its name (`RED`, not `Color.RED`) in guessed tables and in `tf.ingest()`. Calls to
+    * An Enum value shows its name (`RED`, not `Color.RED`) in guessed tables and in `tfmt.ingest()`. Calls to
       `generate_table()` that give columns still show `Color.RED`
     * A list of pandas Series (rows of `DataFrame.iterrows()`) is read by index label; a Series on its own is
       drawn as label/value rows
-    * A `tf.Row` with options is no longer counted as having one extra column
-    * `tf.Row('abc')` holds one value, `'abc'`
+    * A `tfmt.Row` with options is no longer counted as having one extra column
+    * `tfmt.Row('abc')` holds one value, `'abc'`
     * Empty data draws nothing (an empty string)
 * Changed on purpose: other
     * A plain column name selects the dict key or attribute of that name when any row has it; otherwise it
@@ -64,14 +67,14 @@ adjust the formatting. The 0.1.x API still works. Requires Python 3.10 or later.
       `row_show_header` and a grid that hides headers (`SparseGrid`), the header row is hidden; some transposed
       tables with row options that raised `IndexError` in 0.1.x are now drawn
     * The colour constants of `colored` are empty when output is not a terminal, as that library decides
-    * `tf.Column(...)` and `tf.Row(...)` are objects of their own classes. In 0.1.x a `Column` was a
+    * `tfmt.Column(...)` and `tfmt.Row(...)` are objects of their own classes. In 0.1.x a `Column` was a
       `(name, options)` tuple and a `Row` was a tuple, so code that unpacked, indexed or compared them must
       use their attributes instead (`column.header`, `row.values`)
     * In a transposed table the heading cells keep their own look: a column's width limit, truncation and
       colour apply to its data only
-    * Assigning to `tf.DEFAULT_GRID` has no effect; use `tf.set_default_grid()`
+    * Assigning to `tfmt.DEFAULT_GRID` has no effect; use `tfmt.set_default_grid()`
     * `attrib=` prefers an attribute to a dict key of the same name in `generate_table()` and `TableFormatter`,
-      as in 0.1.x; `tf.ingest()` prefers the key
+      as in 0.1.x; `tfmt.ingest()` prefers the key
     * Python 3.10 or later is required
 * Internal
     * The single 0.1.x module is replaced by a package: `model`, `ingest`, `describe`, `formatting`, `render`,

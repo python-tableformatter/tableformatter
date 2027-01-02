@@ -79,7 +79,7 @@
 ║ 32   │ db-1  ║
 ╚══════╧═══════╝
 
---- tf.Column('Header', attrib='name'); naming a method as attrib calls it
+--- tfmt.Column('Header', attrib='name'); naming a method as attrib calls it
 ╔═══╤═══╤══════╤═══════╗
 ║ W │ H │ Area │ Ratio ║
 ╠═══╪═══╪══════╪═══════╣

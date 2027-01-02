@@ -2,12 +2,12 @@
 """Grids (the lines of a table) and colours.
 
 Grids: AlternatingRowGrid (the default: no lines between rows, alternate rows shaded), FancyGrid (box-drawing
-lines everywhere), SparseGrid (no lines at all), InnerGrid (inner lines only). Subclass tf.Grid for your own.
+lines everywhere), SparseGrid (no lines at all), InnerGrid (inner lines only). Subclass tfmt.Grid for your own.
 
-Colours are plain escape-sequence strings. tf.TableColors holds a small named set taken from the `colorama` or
-`colored` library when one is installed; a tf.Palette is the same set as a value you can pass to one renderer.
+Colours are plain escape-sequence strings. tfmt.TableColors holds a small named set taken from the `colorama` or
+`colored` library when one is installed; a tfmt.Palette is the same set as a value you can pass to one renderer.
 """
-import tableformatter as tf
+import tableformatter as tfmt
 
 rows = [("Alice", 30, "Oslo"), ("Bob", 4, "Rome"), ("Carol", 51, "Lima"), ("Dave", 27, "Cairo")]
 columns = ["Name", "Age", "City"]
@@ -16,29 +16,29 @@ columns = ["Name", "Age", "City"]
 # (Left alone, tableformatter picks `colored` or `colorama` if installed. `colored` prints nothing unless the
 # output is a terminal.)
 try:
-    tf.TableColors.set_color_library("colorama")
+    tfmt.TableColors.set_color_library("colorama")
 except ImportError:
-    tf.TableColors.set_color_library("none")
+    tfmt.TableColors.set_color_library("none")
     print("(colorama is not installed: the colour examples below print without colour)\n")
 
 print("--- the default grid: AlternatingRowGrid (shaded alternate rows)")
-print(tf.generate_table(rows, columns))
+print(tfmt.generate_table(rows, columns))
 
-print("--- tf.FancyGrid()")
-print(tf.generate_table(rows, columns, grid_style=tf.FancyGrid()))
+print("--- tfmt.FancyGrid()")
+print(tfmt.generate_table(rows, columns, grid_style=tfmt.FancyGrid()))
 
-print("--- tf.SparseGrid(): no lines, and no header row")
-print(tf.generate_table(rows, columns, grid_style=tf.SparseGrid()))
+print("--- tfmt.SparseGrid(): no lines, and no header row")
+print(tfmt.generate_table(rows, columns, grid_style=tfmt.SparseGrid()))
 
-print("--- tf.InnerGrid(): inner lines only (also used for tables nested in cells)")
-print(tf.generate_table(rows, columns, grid_style=tf.InnerGrid()))
+print("--- tfmt.InnerGrid(): inner lines only (also used for tables nested in cells)")
+print(tfmt.generate_table(rows, columns, grid_style=tfmt.InnerGrid()))
 
 print("--- AlternatingRowGrid with your own two backgrounds")
-print(tf.generate_table(rows, columns, grid_style=tf.AlternatingRowGrid("\x1b[44m", "\x1b[45m")))
+print(tfmt.generate_table(rows, columns, grid_style=tfmt.AlternatingRowGrid("\x1b[44m", "\x1b[45m")))
 
 
 # --- your own grid: override the pieces you want. Every piece is an attribute or a small method.
-class AsciiGrid(tf.FancyGrid):
+class AsciiGrid(tfmt.FancyGrid):
     def __init__(self):
         super().__init__()
         for name, value in vars(self).items():   # every corner and junction is a one-character attribute
@@ -62,38 +62,38 @@ class AsciiGrid(tf.FancyGrid):
 
 
 print("--- a custom grid class")
-print(tf.generate_table(rows, columns, grid_style=AsciiGrid()))
-ascii_table = tf.ingest(rows, columns)
+print(tfmt.generate_table(rows, columns, grid_style=AsciiGrid()))
+ascii_table = tfmt.ingest(rows, columns)
 ascii_table.row_header = True
-print(ascii_table.render(tf.BuiltinRenderer(grid=AsciiGrid())))
+print(ascii_table.render(tfmt.BuiltinRenderer(grid=AsciiGrid())))
 
 # --- set the default grid for every later table.
-tf.set_default_grid(tf.FancyGrid())
+tfmt.set_default_grid(tfmt.FancyGrid())
 
 # --- named colours.
-colors = tf.TableColors
-print("--- row colours from tf.TableColors (TEXT_COLOR_RED, _GREEN, _BLUE, _YELLOW, _WHITE)")
-print(tf.generate_table([
-    tf.Row("red", "TEXT_COLOR_RED", text_color=colors.TEXT_COLOR_RED),
-    tf.Row("green", "TEXT_COLOR_GREEN", text_color=colors.TEXT_COLOR_GREEN),
-    tf.Row("blue", "TEXT_COLOR_BLUE", text_color=colors.TEXT_COLOR_BLUE),
-    tf.Row("yellow", "TEXT_COLOR_YELLOW", text_color=colors.TEXT_COLOR_YELLOW),
+colors = tfmt.TableColors
+print("--- row colours from tfmt.TableColors (TEXT_COLOR_RED, _GREEN, _BLUE, _YELLOW, _WHITE)")
+print(tfmt.generate_table([
+    tfmt.Row("red", "TEXT_COLOR_RED", text_color=colors.TEXT_COLOR_RED),
+    tfmt.Row("green", "TEXT_COLOR_GREEN", text_color=colors.TEXT_COLOR_GREEN),
+    tfmt.Row("blue", "TEXT_COLOR_BLUE", text_color=colors.TEXT_COLOR_BLUE),
+    tfmt.Row("yellow", "TEXT_COLOR_YELLOW", text_color=colors.TEXT_COLOR_YELLOW),
     ("none", "a plain tuple"),
 ], ["Colour", "Constant"]))
 
 # --- text that already contains escape sequences is measured by what shows, so columns still line up.
 bold, reset = "\x1b[1m", "\x1b[0m"
 print("--- escape sequences inside cell text do not disturb the widths")
-print(tf.generate_table([(f"{bold}bold{reset} then plain", 1), ("all plain", 22)], ["Text", "N"]))
+print(tfmt.generate_table([(f"{bold}bold{reset} then plain", 1), ("all plain", 22)], ["Text", "N"]))
 
 # --- wide characters are measured by their display width too.
 print("--- wide (East Asian) characters and emoji")
-print(tf.generate_table([("日本語", "Japanese"), ("한국어", "Korean"), ("🎄🎁", "emoji")], ["Text", "What"]))
+print(tfmt.generate_table([("日本語", "Japanese"), ("한국어", "Korean"), ("🎄🎁", "emoji")], ["Text", "What"]))
 
 # --- a palette for one renderer, leaving the global setting alone.
-table = tf.ingest(rows, columns)
+table = tfmt.ingest(rows, columns)
 print("--- BuiltinRenderer(palette='none'): the default grid without any colour")
-print(table.render(tf.BuiltinRenderer(grid=tf.AlternatingRowGrid(), palette="none")))
-print("--- BuiltinRenderer(palette=tf.Palette(...)): your own colours for the grid's shading and header")
-mine = tf.Palette(bg_row="\x1b[48;5;236m", bg_reset="\x1b[49m", bold="\x1b[4m", reset="\x1b[0m")
-print(table.render(tf.BuiltinRenderer(grid=tf.AlternatingRowGrid(), palette=mine)))
+print(table.render(tfmt.BuiltinRenderer(grid=tfmt.AlternatingRowGrid(), palette="none")))
+print("--- BuiltinRenderer(palette=tfmt.Palette(...)): your own colours for the grid's shading and header")
+mine = tfmt.Palette(bg_row="\x1b[48;5;236m", bg_reset="\x1b[49m", bold="\x1b[4m", reset="\x1b[0m")
+print(table.render(tfmt.BuiltinRenderer(grid=tfmt.AlternatingRowGrid(), palette=mine)))

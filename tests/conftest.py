@@ -1,6 +1,6 @@
 """Differential parity check against the frozen 0.1.x implementation.
 
-While the tests run, every tf.generate_table() call that gives columns is also drawn by 0.1.x (tests/legacy_0_1_x.py)
+While the tests run, every tfmt.generate_table() call that gives columns is also drawn by 0.1.x (tests/legacy_0_1_x.py)
 and must be identical. Calls without columns use the 2.0 guessing rules, which differ on purpose, and are not compared.
 """
 import inspect

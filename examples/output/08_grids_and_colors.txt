@@ -8,7 +8,7 @@
 [49m║[100m Dave  [100m│ 27  [100m│ Cairo [49m║
 ╚═══════╧═════╧═══════╝
 
---- tf.FancyGrid()
+--- tfmt.FancyGrid()
 ╔═══════╤═════╤═══════╗
 ║ [1mName [22m[39m[49m │ [1mAge[22m[39m[49m │ [1mCity [22m[39m[49m ║
 ╠═══════╪═════╪═══════╣
@@ -21,14 +21,14 @@
 ║ Dave  │ 27  │ Cairo ║
 ╚═══════╧═════╧═══════╝
 
---- tf.SparseGrid(): no lines, and no header row
+--- tfmt.SparseGrid(): no lines, and no header row
  Alice  30  Oslo  
  Bob    4   Rome  
  Carol  51  Lima  
  Dave   27  Cairo 
                   
 
---- tf.InnerGrid(): inner lines only (also used for tables nested in cells)
+--- tfmt.InnerGrid(): inner lines only (also used for tables nested in cells)
  [1mName [22m[39m[49m │ [1mAge[22m[39m[49m │ [1mCity [22m[39m[49m 
 ───────┼─────┼───────
  Alice │ 30  │ Oslo  
@@ -71,7 +71,7 @@
 | Dave  # 27  | Cairo |
 +=======+=====+=======+
 
---- row colours from tf.TableColors (TEXT_COLOR_RED, _GREEN, _BLUE, _YELLOW, _WHITE)
+--- row colours from tfmt.TableColors (TEXT_COLOR_RED, _GREEN, _BLUE, _YELLOW, _WHITE)
 ╔════════╤═══════════════════╗
 ║ [1mColour[22m[39m[49m │ [1mConstant         [22m[39m[49m ║
 ╠════════╪═══════════════════╣
@@ -116,7 +116,7 @@
 ║ Dave  │ 27  │ Cairo ║
 ╚═══════╧═════╧═══════╝
 
---- BuiltinRenderer(palette=tf.Palette(...)): your own colours for the grid's shading and header
+--- BuiltinRenderer(palette=tfmt.Palette(...)): your own colours for the grid's shading and header
 ╔═══════╤═════╤═══════╗
 [49m║[49m [4mName [0m [49m│ [4mAge[0m [49m│ [4mCity [0m [49m║
 ╠═══════╪═════╪═══════╣

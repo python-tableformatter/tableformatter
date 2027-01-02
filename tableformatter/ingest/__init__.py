@@ -76,7 +76,7 @@ def ingest(data: Any,
     :param sample: look only at the first N rows to find the columns and measure their widths.
     :param properties: include the properties of plain objects as columns.
     :param standard_signals: read what dataclasses, attrs and pydantic say about fields (repr=False, title...).
-    :param annotations: read tableformatter annotations on classes (tf.Col, @tf.column, __tableformatter__).
+    :param annotations: read tableformatter annotations on classes (tfmt.Col, @tfmt.column, __tableformatter__).
     :param handlers: container handlers tried before the registered ones.
     :param inspectors: item inspectors tried before the registered ones.
     """
@@ -91,7 +91,7 @@ def ingest(data: Any,
 def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOptions) -> Table:
     handler = next(h for h in [*options.handlers, *registry.HANDLERS] if h.matches(data))
     extracted = handler.extract(data)
-    items = [item.item if isinstance(item, Row) else item for item in extracted.items]  # tf.Row wraps one row's item
+    items = [item.item if isinstance(item, Row) else item for item in extracted.items]  # tfmt.Row wraps one row's item
     sampled = items if options.sample is None else items[:options.sample]
     all_inspectors = options.all_inspectors()
 
@@ -125,7 +125,7 @@ def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOp
 def build_rows(items: Sequence[Any], columns: Sequence[Column], options: IngestOptions) -> list[Row]:
     """Rows for these items under already-bound columns.
 
-    A tf.Row among the items carries one row's options: its item is used and its style kept. Row options a
+    A tfmt.Row among the items carries one row's options: its item is used and its style kept. Row options a
     class declares in __tableformatter__ are applied to rows that have none of their own.
     """
     accessors = [(column, column.accessor) for column in columns]
@@ -148,8 +148,8 @@ def _as_column(spec: Any) -> Column:
         return Column(header=spec)
     if isinstance(spec, Column):
         return spec.copy()
-    raise TypeError(f"columns must be header strings or tf.Column objects, not {type(spec).__name__}. "
-                    f"The 0.1.x (name, options) tuples work with tf.generate_table().")
+    raise TypeError(f"columns must be header strings or tfmt.Column objects, not {type(spec).__name__}. "
+                    f"The 0.1.x (name, options) tuples work with tfmt.generate_table().")
 
 
 def _bind_to_container(columns: Sequence[Any], own: Sequence[Column], *, by_position: bool) -> list[Column]:
@@ -182,8 +182,8 @@ def _bind_columns(columns: Sequence[str | Column], items: list[Any], inspectors:
         if isinstance(spec, str):
             column = Column(header=spec)
         elif not isinstance(spec, Column):
-            raise TypeError(f"columns must be header strings or tf.Column objects, not "
-                            f"{type(spec).__name__}. The 0.1.x (name, options) tuples work with tf.generate_table().")
+            raise TypeError(f"columns must be header strings or tfmt.Column objects, not "
+                            f"{type(spec).__name__}. The 0.1.x (name, options) tuples work with tfmt.generate_table().")
         else:
             column = spec.copy()  # with its own style, so adjusting the table never changes the caller's column
         if column.accessor is None:
@@ -225,7 +225,7 @@ def names_match(names: Sequence[str], items: Sequence[Any]) -> bool:
 def _has_field(item: Any, name: str) -> bool:
     """Does the row have this attribute as data (not as a method of its type, such as a list's count)?
 
-    A method its class marked with @tf.column counts as data.
+    A method its class marked with @tfmt.column counts as data.
     """
     if is_marked_method(item, name):
         return True

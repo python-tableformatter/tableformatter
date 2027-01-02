@@ -9,9 +9,9 @@ import itertools
 import sys
 import time
 
-import tableformatter as tf
+import tableformatter as tfmt
 
-tf.set_default_grid(tf.FancyGrid())
+tfmt.set_default_grid(tfmt.FancyGrid())
 
 articles = [
     {"id": 1, "title": "Measuring column widths without reading every row",
@@ -22,32 +22,32 @@ articles = [
 
 # --- by default every column is as wide as its widest value, however wide that makes the table.
 print("--- measured widths, no limit (lines cut at 100 characters here for display)")
-for line in tf.generate_table(articles).splitlines():
+for line in tfmt.generate_table(articles).splitlines():
     print(line[:100] + ("…" if len(line) > 100 else ""))
 print()
 
 # --- fit the table to a width: the widest columns are narrowed first, and their text wraps.
-table = tf.ingest(articles)
+table = tfmt.ingest(articles)
 table.max_table_width = 80
 print("--- table.max_table_width = 80")
 print(table.render())
 
 print("--- BuiltinRenderer(width=50) overrides the table's own limit")
-print(table.render(tf.BuiltinRenderer(width=50)))
+print(table.render(tfmt.BuiltinRenderer(width=50)))
 
 # width="terminal" uses the terminal's width at the moment of drawing (80 when there is no terminal).
 print('--- BuiltinRenderer(width="terminal")')
-print(table.render(tf.BuiltinRenderer(width="terminal")))
+print(table.render(tfmt.BuiltinRenderer(width="terminal")))
 
 # --- narrowed columns obey their wrap mode, and a column's own width or min_width is respected.
-fitted = tf.ingest(articles, ["id", tf.Column("title", min_width=24),
-                              tf.Column("summary", wrap_mode=tf.WrapMode.TRUNCATE_END), "tags"])
+fitted = tfmt.ingest(articles, ["id", tfmt.Column("title", min_width=24),
+                                tfmt.Column("summary", wrap_mode=tfmt.WrapMode.TRUNCATE_END), "tags"])
 print("--- width=60 with a truncating summary column and a title column at least 24 wide")
-print(fitted.render(tf.BuiltinRenderer(width=60)))
+print(fitted.render(tfmt.BuiltinRenderer(width=60)))
 
 # --- a table that cannot fit (more columns than characters) is narrowed to one character per column, no further.
 print("--- 12 columns in a width of 20: narrowed as far as possible, never an error")
-print(tf.ingest([tuple(f"value{n}" for n in range(12))]).render(tf.BuiltinRenderer(width=20)))
+print(tfmt.ingest([tuple(f"value{n}" for n in range(12))]).render(tfmt.BuiltinRenderer(width=20)))
 
 
 # --- sampling: measure only the first N rows. Later rows are fitted to the widths already found.
@@ -56,13 +56,13 @@ def readings(count):
         yield {"n": n, "reading": "ok" if n != 6 else "sensor returned an unusually long diagnostic message"}
 
 
-print("--- tf.ingest(rows, sample=5): widths from the first 5 rows; row 6 wraps to fit")
-print(tf.ingest(readings(8), sample=5).render())
+print("--- tfmt.ingest(rows, sample=5): widths from the first 5 rows; row 6 wraps to fit")
+print(tfmt.ingest(readings(8), sample=5).render())
 print("--- the same without sample: every row is measured")
-print(tf.ingest(readings(8)).render())
+print(tfmt.ingest(readings(8)).render())
 
 
-# --- streaming: tf.stream() yields the table in pieces. The first piece is the header and the first `sample`
+# --- streaming: tfmt.stream() yields the table in pieces. The first piece is the header and the first `sample`
 # rows; then one piece per row as it arrives; then the bottom border.
 def slow_source():
     for n in itertools.count(1):
@@ -72,29 +72,29 @@ def slow_source():
         yield {"n": n, "square": n * n, "note": "x" * (n if n < 6 else 30)}
 
 
-print("--- tf.stream(generator, sample=3): rows appear as they are produced")
-for chunk in tf.stream(slow_source(), sample=3):
+print("--- tfmt.stream(generator, sample=3): rows appear as they are produced")
+for chunk in tfmt.stream(slow_source(), sample=3):
     sys.stdout.write(chunk)
     sys.stdout.flush()
 print()
 
 # Every chunk is whole lines; joined, they equal the sampled render of the same rows.
-chunks = list(tf.stream(slow_source(), sample=3))
+chunks = list(tfmt.stream(slow_source(), sample=3))
 print(f"--- {len(chunks)} chunks: 1 for the header and sample, 4 for the later rows, 1 for the bottom border")
-print("    identical to tf.ingest(rows, sample=3).render():",
-      "".join(chunks) == tf.ingest(list(slow_source()), sample=3).render())
+print("    identical to tfmt.ingest(rows, sample=3).render():",
+      "".join(chunks) == tfmt.ingest(list(slow_source()), sample=3).render())
 
 # --- streaming takes the same options: columns, grid, formatters, colours, a width.
-print("--- tf.stream() with columns, a type formatter, a row colour and a width limit")
-events = (tf.Row(("upload", size), text_color="\x1b[31m") if size > 10 ** 9 else ("upload", size)
+print("--- tfmt.stream() with columns, a type formatter, a row colour and a width limit")
+events = (tfmt.Row(("upload", size), text_color="\x1b[31m") if size > 10 ** 9 else ("upload", size)
           for size in (512, 2048, 5 * 10 ** 9, 123456))
-for chunk in tf.stream(events, ["Event", "Size"], sample=2, formatters={int: tf.FormatBytes()}, width=30,
-                       grid_style=tf.FancyGrid()):
+for chunk in tfmt.stream(events, ["Event", "Size"], sample=2, formatters={int: tfmt.FormatBytes()}, width=30,
+                         grid_style=tfmt.FancyGrid()):
     sys.stdout.write(chunk)
 print()
 
 # --- a stream shorter than the sample, and an empty one.
 print("--- a stream of one row; an empty stream with columns; an empty stream without")
-sys.stdout.write("".join(tf.stream(iter([("only", "row")]), ["A", "B"])))
-sys.stdout.write("".join(tf.stream(iter([]), ["A", "B"])))
-print(repr("".join(tf.stream(iter([])))))
+sys.stdout.write("".join(tfmt.stream(iter([("only", "row")]), ["A", "B"])))
+sys.stdout.write("".join(tfmt.stream(iter([]), ["A", "B"])))
+print(repr("".join(tfmt.stream(iter([])))))

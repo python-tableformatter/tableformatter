@@ -8,9 +8,9 @@ import dataclasses
 import enum
 from typing import NamedTuple
 
-import tableformatter as tf
+import tableformatter as tfmt
 
-tf.set_default_grid(tf.FancyGrid())
+tfmt.set_default_grid(tfmt.FancyGrid())
 
 
 class Status(enum.Enum):
@@ -27,7 +27,7 @@ class Server:
 
 
 print("--- dataclasses")
-print(tf.generate_table([Server("web-1", 8), Server("db-1", 32, Status.RETIRED)]))
+print(tfmt.generate_table([Server("web-1", 8), Server("db-1", 32, Status.RETIRED)]))
 
 
 # --- NamedTuple
@@ -37,7 +37,7 @@ class Reading(NamedTuple):
 
 
 print("--- NamedTuples")
-print(tf.generate_table([Reading("north", 21.5), Reading("south", 24.0)]))
+print(tfmt.generate_table([Reading("north", 21.5), Reading("south", 24.0)]))
 
 
 # --- a plain class: public attributes, then properties. `_secret` and the method are left alone.
@@ -56,9 +56,9 @@ class Rectangle:
 
 
 print("--- a plain class (attributes, then properties)")
-print(tf.generate_table([Rectangle(2, 3), Rectangle(10, 4)]))
+print(tfmt.generate_table([Rectangle(2, 3), Rectangle(10, 4)]))
 print("--- the same with properties=False")
-print(tf.ingest([Rectangle(2, 3), Rectangle(10, 4)], properties=False).render())
+print(tfmt.ingest([Rectangle(2, 3), Rectangle(10, 4)], properties=False).render())
 
 
 # --- __slots__
@@ -70,7 +70,7 @@ class Pixel:
 
 
 print("--- a class with __slots__")
-print(tf.generate_table([Pixel(255, 128, 0), Pixel(0, 0, 0)]))
+print(tfmt.generate_table([Pixel(255, 128, 0), Pixel(0, 0, 0)]))
 
 # --- attrs and pydantic, when installed. They are detected without being imported by tableformatter.
 try:
@@ -90,23 +90,23 @@ else:
         admin: bool = False
 
     print("--- attrs classes")
-    print(tf.generate_table([Package("requests", "2.32"), Package("wcwidth")]))
+    print(tfmt.generate_table([Package("requests", "2.32"), Package("wcwidth")]))
     print("--- pydantic models")
-    print(tf.generate_table([User(name="Ann", email="ann@example.com"), User(name="Bo", email="bo@example.com", admin=True)]))
+    print(tfmt.generate_table([User(name="Ann", email="ann@example.com"), User(name="Bo", email="bo@example.com", admin=True)]))
 
 # --- a dict of objects: the key is the first column, drawn as a header column.
 print("--- a dict of dataclasses")
-print(tf.generate_table({"front": Server("web-1", 8), "back": Server("db-1", 32)}))
+print(tfmt.generate_table({"front": Server("web-1", 8), "back": Server("db-1", 32)}))
 
 # --- choosing columns by name: a plain name selects that attribute (or dict key).
 print("--- columns=['name', 'cpus'] picks attributes by name, in that order")
-print(tf.generate_table([Server("web-1", 8), Server("db-1", 32)], columns=["cpus", "name"]))
+print(tfmt.generate_table([Server("web-1", 8), Server("db-1", 32)], columns=["cpus", "name"]))
 
 # --- a header that differs from the attribute, and a method called because you named it.
-print("--- tf.Column('Header', attrib='name'); naming a method as attrib calls it")
-print(tf.generate_table([Rectangle(2, 3)], columns=[
-    tf.Column("W", attrib="width"),
-    tf.Column("H", attrib="height"),
-    tf.Column("Area", attrib="area"),
-    tf.Column("Ratio", obj_formatter=lambda r: f"{r.width / r.height:.2f}"),  # computed from the whole row object
+print("--- tfmt.Column('Header', attrib='name'); naming a method as attrib calls it")
+print(tfmt.generate_table([Rectangle(2, 3)], columns=[
+    tfmt.Column("W", attrib="width"),
+    tfmt.Column("H", attrib="height"),
+    tfmt.Column("Area", attrib="area"),
+    tfmt.Column("Ratio", obj_formatter=lambda r: f"{r.width / r.height:.2f}"),  # computed from the whole row object
 ]))

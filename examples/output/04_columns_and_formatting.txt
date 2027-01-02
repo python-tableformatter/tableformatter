@@ -59,7 +59,7 @@
 ║                │              │           │      gigawatts       ║
 ╚════════════════╧══════════════╧═══════════╧══════════════════════╝
 
---- tf.Row(..., text_color=...) colours one row
+--- tfmt.Row(..., text_color=...) colours one row
 ╔════════╤══════╗
 ║ Status │ Code ║
 ╠════════╪══════╣

@@ -27,7 +27,7 @@
 ║ C1                   │     9 ║
 ╚══════════════════════╧═══════╝
 
---- tuples, tf.Row with text_color, transpose=True
+--- tuples, tfmt.Row with text_color, transpose=True
 ╔══════╤══════╤═════╗
 ║ Col1 │ Col2 │ Num ║
 ╠══════╪══════╪═════╣
@@ -46,7 +46,7 @@
 ║  Num ║ 1  │ [33m2  [0m│ 3  ║
 ╚══════╩════╧════╧════╝
 
---- tf.TableFormatter(...).generate_table(rows)
+--- tfmt.TableFormatter(...).generate_table(rows)
 ╔════════╤══════╤═════╗
 ║  Col1  │ Col2 │ Num ║
 ╠════════╪══════╪═════╣

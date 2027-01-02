@@ -3,14 +3,14 @@ import enum
 
 import pytest
 
-import tableformatter as tf
+import tableformatter as tfmt
 from tableformatter import compat, describe
 
-GRID = tf.FancyGrid()
+GRID = tfmt.FancyGrid()
 
 
 def draw(table):
-    return tf.BuiltinRenderer(grid=GRID).render(table)
+    return tfmt.BuiltinRenderer(grid=GRID).render(table)
 
 
 # --- type formatters ---------------------------------------------------------------------------------------------
@@ -24,35 +24,35 @@ class Word(str, enum.Enum):
 
 
 def test_a_str_formatter_applies_to_plain_strings():
-    table = tf.ingest([["abc", 1]])
+    table = tfmt.ingest([["abc", 1]])
     table.formatters = {str: str.upper}
     assert "ABC" in draw(table)
 
 
 def test_a_registered_str_formatter_applies_to_plain_strings():
-    tf.register_formatter(str, str.upper)
+    tfmt.register_formatter(str, str.upper)
     try:
-        assert "ABC" in draw(tf.ingest([["abc"]]))
+        assert "ABC" in draw(tfmt.ingest([["abc"]]))
     finally:
-        tf.unregister_formatter(str)
+        tfmt.unregister_formatter(str)
 
 
 def test_an_int_formatter_leaves_bool_alone():
-    table = tf.ingest([[7, True]])
+    table = tfmt.ingest([[7, True]])
     table.formatters = {int: lambda value: f"<{value}>"}
     out = draw(table)
     assert "<7>" in out and "True" in out and "<True>" not in out
 
 
 def test_an_int_formatter_leaves_int_enums_alone():
-    table = tf.ingest([[7, Level.LOW, Word.HI]])
+    table = tfmt.ingest([[7, Level.LOW, Word.HI]])
     table.formatters = {int: lambda value: f"<{value}>", str: lambda value: f"[{value}]"}
     out = draw(table)
     assert "<7>" in out and "LOW" in out and "<" not in out.replace("<7>", "") and "HI" in out and "[" not in out
 
 
 def test_a_formatter_for_bool_or_for_an_enum_class_still_applies():
-    table = tf.ingest([[True, Level.LOW]])
+    table = tfmt.ingest([[True, Level.LOW]])
     table.formatters = {bool: lambda value: "yes" if value else "no", Level: lambda value: value.name.lower()}
     out = draw(table)
     assert "yes" in out and "low" in out
@@ -68,7 +68,7 @@ def test_a_misspelt_key_in_the_class_attribute_names_the_class():
             self.w = 2
 
     with pytest.raises(TypeError, match=r"Typo.*colums"):
-        tf.ingest([Typo()])
+        tfmt.ingest([Typo()])
 
 
 def test_a_misspelt_column_option_names_the_class_and_the_field():
@@ -79,7 +79,7 @@ def test_a_misspelt_column_option_names_the_class_and_the_field():
             self.w = 2
 
     with pytest.raises(TypeError, match=r"Typo2\.w.*hedder"):
-        tf.ingest([Typo2()])
+        tfmt.ingest([Typo2()])
 
 
 def test_a_misspelt_option_in_field_metadata_names_the_class_and_the_field():
@@ -90,7 +90,7 @@ def test_a_misspelt_option_in_field_metadata_names_the_class_and_the_field():
         w: int = dataclasses.field(default=1, metadata={"tableformatter": {"hedder": "x"}})
 
     with pytest.raises(TypeError, match=r"Meta\.w.*hedder"):
-        tf.ingest([Meta()])
+        tfmt.ingest([Meta()])
 
 
 def test_an_attrs_private_field_is_headed_by_its_public_name():
@@ -101,9 +101,9 @@ def test_an_attrs_private_field_is_headed_by_its_public_name():
         _x: int
         y: int
 
-    out = draw(tf.ingest([Private(1, 2)]))
+    out = draw(tfmt.ingest([Private(1, 2)]))
     assert "║ x │ y ║" in out
-    assert "_x" in draw(tf.ingest([Private(1, 2)], standard_signals=False))
+    assert "_x" in draw(tfmt.ingest([Private(1, 2)], standard_signals=False))
 
 
 def test_pydantic_extra_values_are_columns():
@@ -113,7 +113,7 @@ def test_pydantic_extra_values_are_columns():
         model_config = pydantic.ConfigDict(extra="allow")
         a: int
 
-    out = draw(tf.ingest([Loose(a=1, b=2), Loose(a=3, c=4)]))
+    out = draw(tfmt.ingest([Loose(a=1, b=2), Loose(a=3, c=4)]))
     assert "║ a │ b │ c ║" in out and "║ 1 │ 2 │   ║" in out and "║ 3 │   │ 4 ║" in out
 
 
@@ -122,26 +122,26 @@ def test_a_marked_method_can_be_asked_for_by_name():
         def __init__(self):
             self.w, self.h = 2, 3
 
-        @tf.column("Area")
+        @tfmt.column("Area")
         def area(self):
             return self.w * self.h
 
         def unmarked(self):
             return "never called"
 
-    assert "║ 2 │ 6    ║" in draw(tf.ingest([Box()], ["w", "area"]))
-    assert "║ 6    ║" in draw(tf.ingest([Box()], ["area"]))
-    assert "never" not in draw(tf.ingest([Box()], ["w", "unmarked"]))
+    assert "║ 2 │ 6    ║" in draw(tfmt.ingest([Box()], ["w", "area"]))
+    assert "║ 6    ║" in draw(tfmt.ingest([Box()], ["area"]))
+    assert "never" not in draw(tfmt.ingest([Box()], ["w", "unmarked"]))
 
 
 def test_clear_cache_is_exported():
-    assert tf.clear_cache is describe.clear_cache
+    assert tfmt.clear_cache is describe.clear_cache
 
 
 # --- flattening ------------------------------------------------------------------------------------------------
 
 def test_flattening_keeps_the_plain_values_of_a_mixed_column():
-    table = tf.ingest([{"a": 1, "b": {"x": 1}}, {"a": 2, "b": 5}, {"a": 3, "b": None}])
+    table = tfmt.ingest([{"a": 1, "b": {"x": 1}}, {"a": 2, "b": 5}, {"a": 3, "b": None}])
     new = table.flatten(table.columns[1])
     assert [column.header for column in new] == ["b", "b.x"]
     out = draw(table)
@@ -149,12 +149,12 @@ def test_flattening_keeps_the_plain_values_of_a_mixed_column():
 
 
 def test_a_column_flattened_at_ingest_keeps_its_plain_values_too():
-    out = draw(tf.ingest([{"b": {"x": 1}}, {"b": "n/a"}], [tf.Column("b", nesting="flatten")]))
+    out = draw(tfmt.ingest([{"b": {"x": 1}}, {"b": "n/a"}], [tfmt.Column("b", nesting="flatten")]))
     assert "║ b   │ b.x ║" in out and "║ n/a │     ║" in out
 
 
 def test_flatten_takes_a_header_or_a_position():
-    table = tf.ingest([{"a": 1, "b": {"x": 1}, "c": {"y": 2}}])
+    table = tfmt.ingest([{"a": 1, "b": {"x": 1}, "c": {"y": 2}}])
     assert [column.header for column in table.flatten("b")] == ["b.x"]
     assert [column.header for column in table.flatten(2)] == ["c.y"]
     with pytest.raises(ValueError, match="nope"):
@@ -164,23 +164,23 @@ def test_flatten_takes_a_header_or_a_position():
 # --- the model ---------------------------------------------------------------------------------------------------
 
 def test_a_columns_nesting_mode_travels_through_transpose():
-    table = tf.ingest([{"name": "a", "extra": {"x": 1}}], ["name", tf.Column("extra", nesting="nested")])
+    table = tfmt.ingest([{"name": "a", "extra": {"x": 1}}], ["name", tfmt.Column("extra", nesting="nested")])
     assert "x" in draw(table) and "{'x': 1}" not in draw(table)
     assert "{'x': 1}" not in draw(table.transpose())
 
 
 def test_a_column_repr_says_where_its_value_comes_from_and_how_it_is_shown():
-    text = repr(tf.Column("Size", attrib="size", width=8, formatter=tf.FormatBytes(), nesting="nested",
-                          cell_halign=tf.ColumnAlignment.AlignRight))
+    text = repr(tfmt.Column("Size", attrib="size", width=8, formatter=tfmt.FormatBytes(), nesting="nested",
+                            cell_halign=tfmt.ColumnAlignment.AlignRight))
     assert text == ("Column('Size', attrib='size', formatter=FormatBytes, nesting='nested', max_width=8, "
                     "cell_halign=AlignRight)")
-    assert repr(tf.Column("n", accessor=tf.KeyAccessor(3))) == "Column('n', accessor=KeyAccessor(key=3))"
+    assert repr(tfmt.Column("n", accessor=tfmt.KeyAccessor(3))) == "Column('n', accessor=KeyAccessor(key=3))"
 
 
 def test_accessors_are_exported():
     for name in ("Accessor", "AttrAccessor", "CallableAccessor", "ChainAccessor", "IndexAccessor", "ItemAccessor",
                  "KeyAccessor", "NameAccessor"):
-        assert hasattr(tf, name) and name in tf.__all__
+        assert hasattr(tfmt, name) and name in tfmt.__all__
 
 
 # --- guessing ----------------------------------------------------------------------------------------------------
@@ -195,7 +195,7 @@ def test_plain_values_fill_a_named_column_through_generate_table():
 
 def test_a_3d_numpy_array_has_a_row_per_first_axis_and_an_array_per_cell():
     numpy = pytest.importorskip("numpy")
-    out = draw(tf.ingest(numpy.arange(8).reshape(2, 2, 2)))
+    out = draw(tfmt.ingest(numpy.arange(8).reshape(2, 2, 2)))
     assert "║ [0 1] │ [2 3] ║" in out and "║ [4 5] │ [6 7] ║" in out
 
 
@@ -204,38 +204,38 @@ def test_a_3d_numpy_array_has_a_row_per_first_axis_and_an_array_per_cell():
 def test_a_stream_can_have_a_row_header_and_hide_its_header():
     rows = [{"k": "a", "v": 1}, {"k": "b", "v": 2}, {"k": "c", "v": 3}]
     for options in ({"row_header": True}, {"show_header": False}, {"row_header": True, "show_header": False}):
-        table = tf.ingest(rows, sample=1)
+        table = tfmt.ingest(rows, sample=1)
         table.row_header = options.get("row_header", False)
         table.show_header = options.get("show_header")
-        assert "".join(tf.stream(rows, sample=1, grid_style=GRID, **options)) == draw(table)
+        assert "".join(tfmt.stream(rows, sample=1, grid_style=GRID, **options)) == draw(table)
 
 
 @pytest.mark.parametrize("sample", [None, 0, 2.5, True, "3"])
 def test_a_stream_sample_must_be_a_positive_whole_number(sample):
     with pytest.raises(ValueError, match="sample must be a whole number of at least 1"):
-        next(tf.stream([[1]], sample=sample))
+        next(tfmt.stream([[1]], sample=sample))
 
 
 # --- Rich --------------------------------------------------------------------------------------------------------
 
 def test_rich_keeps_a_tab_on_one_line():
     pytest.importorskip("rich")
-    out = tf.ingest([["a\tb", 1]]).render(tf.RichRenderer())
+    out = tfmt.ingest([["a\tb", 1]]).render(tfmt.RichRenderer())
     assert len(out.splitlines()) == 3 and "a   b" in out
 
 
 def test_rich_draws_a_wide_table_at_its_own_width_when_none_is_given():
     pytest.importorskip("rich")
-    table = tf.ingest([["x" * 50] * 8])
-    assert max(map(len, table.render(tf.RichRenderer()).splitlines())) > 400
-    assert max(map(len, table.render(tf.RichRenderer(width=100)).splitlines())) <= 100
+    table = tfmt.ingest([["x" * 50] * 8])
+    assert max(map(len, table.render(tfmt.RichRenderer()).splitlines())) > 400
+    assert max(map(len, table.render(tfmt.RichRenderer(width=100)).splitlines())) <= 100
     table.max_table_width = 120
-    assert max(map(len, table.render(tf.RichRenderer()).splitlines())) <= 120
+    assert max(map(len, table.render(tfmt.RichRenderer()).splitlines())) <= 120
 
 
 def test_a_column_with_attrib_beside_plain_names_reads_dict_and_object_rows():
     # compat.generate_table directly, without the 0.1.x comparison: 0.1.x showed the dict's keys as values here.
-    columns = ["host", tf.Column("CPU", attrib="cpu", formatter="{:.0%}".format)]
+    columns = ["host", tfmt.Column("CPU", attrib="cpu", formatter="{:.0%}".format)]
     out = compat.generate_table([{"host": "web-1", "cpu": 0.42}], columns, grid_style=GRID)
     assert "║ web-1 │ 42% ║" in out
 
@@ -250,9 +250,9 @@ def test_a_column_with_attrib_beside_plain_names_reads_dict_and_object_rows():
 
 def test_a_nested_tables_header_does_not_end_the_shading_of_the_row_it_is_in():
     pytest.importorskip("colorama")
-    table = tf.ingest([{"n": 1, "inner": {"a": 1}}, {"n": 2, "inner": [{"a": 2}]}])
+    table = tfmt.ingest([{"n": 1, "inner": {"a": 1}}, {"n": 2, "inner": [{"a": 2}]}])
     table.nesting_depth = 1
-    out = tf.BuiltinRenderer(grid=tf.AlternatingRowGrid(), palette="colorama").render(table)
+    out = tfmt.BuiltinRenderer(grid=tfmt.AlternatingRowGrid(), palette="colorama").render(table)
     shaded_heading = next(line for line in out.splitlines() if "\x1b[100m" in line and "\x1b[1ma" in line)
     after_heading = shaded_heading.split("\x1b[1ma", 1)[1]
     assert "\x1b[22m" in after_heading                           # bold ends
@@ -265,8 +265,8 @@ def test_a_row_wrapping_one_dict_or_object_is_read_by_name_through_generate_tabl
         def __init__(self):
             self.host, self.cpu = "db-1", 0.5
 
-    rows = [tf.Row({"host": "web-1", "cpu": 0.4}, text_color="<R>"), {"host": "web-2", "cpu": 0.9},
-            tf.Row(Server(), text_color="<G>")]
+    rows = [tfmt.Row({"host": "web-1", "cpu": 0.4}, text_color="<R>"), {"host": "web-2", "cpu": 0.9},
+            tfmt.Row(Server(), text_color="<G>")]
     out = compat.generate_table(rows, ["host", "cpu"], grid_style=GRID)
     assert "<R>web-1" in out and "<R>0.4" in out and "║ web-2 │ 0.9 ║" in out and "<G>db-1" in out
-    assert "<R>7" in compat.generate_table([tf.Row(7, text_color="<R>")], ["n"], grid_style=GRID)
+    assert "<R>7" in compat.generate_table([tfmt.Row(7, text_color="<R>")], ["n"], grid_style=GRID)

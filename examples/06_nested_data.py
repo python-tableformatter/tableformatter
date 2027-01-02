@@ -9,9 +9,9 @@ Set it on a column, in a class annotation, or for a whole table with table.nesti
 """
 import dataclasses
 
-import tableformatter as tf
+import tableformatter as tfmt
 
-tf.set_default_grid(tf.FancyGrid())
+tfmt.set_default_grid(tfmt.FancyGrid())
 
 
 @dataclasses.dataclass
@@ -30,13 +30,13 @@ class Person:
 people = [Person("Ann", Address("Oslo", "0150"), ["admin", "ops"]), Person("Bo", Address("Rome", "00100"), [])]
 
 print("--- default: nested values as text")
-print(tf.generate_table(people))
+print(tfmt.generate_table(people))
 
-print("--- tf.Column('address', nesting='flatten'): the fields become columns")
-print(tf.generate_table(people, ["name", tf.Column("address", nesting="flatten"), "tags"]))
+print("--- tfmt.Column('address', nesting='flatten'): the fields become columns")
+print(tfmt.generate_table(people, ["name", tfmt.Column("address", nesting="flatten"), "tags"]))
 
-print("--- tf.Column('address', nesting='nested'): a table inside the cell")
-print(tf.generate_table(people, ["name", tf.Column("address", nesting=tf.Nesting.NESTED), "tags"]))
+print("--- tfmt.Column('address', nesting='nested'): a table inside the cell")
+print(tfmt.generate_table(people, ["name", tfmt.Column("address", nesting=tfmt.Nesting.NESTED), "tags"]))
 
 # --- for a whole table: nest every container value down to a depth. Lists of plain values stay as text.
 order = [
@@ -45,13 +45,13 @@ order = [
     {"id": 1002, "customer": {"name": "Bo", "tier": "basic"},
      "items": [{"sku": "W-1", "qty": 12, "price": 9.5}]},
 ]
-table = tf.ingest(order)
+table = tfmt.ingest(order)
 table.nesting_depth = 1
 print("--- table.nesting_depth = 1 on JSON-like data: dicts and lists of dicts become inner tables")
 print(table.render())
 
 # --- flatten after the fact, one level per call. Table.flatten() returns the new columns.
-table = tf.ingest(order)
+table = tfmt.ingest(order)
 table.flatten(table.columns[1])
 print("--- table.flatten(column) on 'customer'")
 print(table.render())
@@ -61,13 +61,13 @@ print(table.render())
 config = {"name": "root", "limits": {"cpu": 4, "memory": {"soft": "1G", "hard": "2G"}}}
 config["self"] = config
 for depth in (0, 1, 2):
-    table = tf.ingest([config])
+    table = tfmt.ingest([config])
     table.nesting_depth = depth
     print(f"--- a self-referencing dict at nesting_depth = {depth}")
     print(table.render())
 
 # --- a formatter always wins over nesting: a type formatter turns the value into text first.
-table = tf.ingest(people)
+table = tfmt.ingest(people)
 table.nesting_depth = 1
 table.formatters[Address] = lambda a: f"{a.city} ({a.zip})"
 print("--- nesting_depth = 1, but Address has a type formatter")
@@ -82,9 +82,9 @@ class Shipment:
 
 
 print("--- a field annotated with nesting='flatten'")
-print(tf.generate_table([Shipment(1, Address("Oslo", "0150")), Shipment(2, Address("Rome", "00100"))]))
+print(tfmt.generate_table([Shipment(1, Address("Oslo", "0150")), Shipment(2, Address("Rome", "00100"))]))
 
 # --- missing and None nested values are blanks.
 print("--- flattening when some rows lack the value")
-print(tf.generate_table([{"id": 1, "geo": {"lat": 59.9, "lon": 10.7}}, {"id": 2, "geo": None}, {"id": 3}],
-                        ["id", tf.Column("geo", nesting="flatten")]))
+print(tfmt.generate_table([{"id": 1, "geo": {"lat": 59.9, "lon": 10.7}}, {"id": 2, "geo": None}, {"id": 3}],
+                          ["id", tfmt.Column("geo", nesting="flatten")]))
