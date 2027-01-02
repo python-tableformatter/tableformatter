@@ -695,6 +695,13 @@ class _Ended:
 
 def run() -> NoReturn:
     """The `tfmt` console command."""
+    try:
+        "╔".encode(sys.stdout.encoding or "ascii")
+    except UnicodeEncodeError:
+        # A pipe or a file under a locale that cannot write the grid (Windows code pages, LANG=C): write UTF-8,
+        # as other tools do. A terminal keeps its own encoding, and main() replaces what it cannot show.
+        if not sys.stdout.isatty():
+            sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     status = main()
     for stream in (sys.stdout, sys.stderr):
         try:

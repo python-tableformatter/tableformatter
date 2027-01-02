@@ -1,6 +1,7 @@
 """The tfmt command: tableformatter.cli.main driven with in-memory streams."""
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -628,3 +629,9 @@ def test_aligned_text_is_cut_by_display_column_not_character_count():
                                        ["cafe\u0301", "Pending", "2h"]]
     later = cells(run(["--sample", "1", "-f", "columns"], "NAME      STATE\nab        up\n日本語テスト  down\n")[1])[2:]
     assert "".join(row[0] for row in later) == "日本語テスト" and "".join(row[1] for row in later) == "down"
+
+
+def test_piped_output_is_utf8_whatever_the_locale_says():
+    done = subprocess.run([sys.executable, "-m", "tableformatter", "-g", "fancy"], input=b"a\n1\n", capture_output=True,
+                          env={**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"})
+    assert done.returncode == 0 and cells(done.stdout.decode("utf-8")) == [["a"], ["1"]]

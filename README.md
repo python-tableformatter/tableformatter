@@ -312,6 +312,9 @@ values are never changed. `--color auto|always|never`.
 A line that cannot be read ends the run with status 1, after the rows before it are drawn; `--skip-invalid`
 ignores such lines and reports how many. `tfmt --help` lists every option.
 
+Output to a pipe or a file is UTF-8 when the locale's own encoding cannot write the grid characters (Windows
+code pages, `LANG=C`).
+
 ## Upgrading from 0.1.x
 The 0.1.x API is unchanged: `generate_table()`, `Column`, `(name, options)` tuples with `COL_OPT_*` keys, `Row`,
 row taggers, `use_attribs`, and the `TableFormatter` class. Calls that pass `columns` draw what they drew
