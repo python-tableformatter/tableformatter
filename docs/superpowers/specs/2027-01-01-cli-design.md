@@ -98,7 +98,7 @@ separates two columns. This handles right-aligned columns (`ps`, `df`) and heade
 apart (`PID TTY`), and it keeps `LAST SEEN` together as long as some value beneath it spans the space. A column
 whose header is not blank but whose cells are all blank in the batch is joined to the column on its left
 (`Mounted` + `on`). Rows after the first batch are cut at the same positions; if a cut would land inside a
-word, it moves left to the previous space for that row. The last column takes the rest of the line. With
+word (a value that overran its column, as in `docker ps`), it moves right to the end of that word for that row. The last column takes the rest of the line. With
 `--no-header` the gaps come from the rows alone.
 
 ### The first batch, then streaming

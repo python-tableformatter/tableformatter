@@ -1,0 +1,468 @@
+"""The tfmt command: tableformatter.cli.main driven with in-memory streams."""
+import io
+import json
+import subprocess
+import sys
+import threading
+
+import pytest
+from wcwidth import wcswidth
+
+import tableformatter as tfmt
+from tableformatter import cli
+
+FANCY = tfmt.FancyGrid()
+
+
+def run(args, data=b"", **options):
+    """(status, standard output, standard error) of one tfmt run."""
+    if isinstance(data, str):
+        data = data.encode()
+    out, err = io.StringIO(), io.StringIO()
+    status = cli.main(["-g", "fancy", *args], stdin=io.BytesIO(data), stdout=out, stderr=err, **options)
+    return status, out.getvalue(), err.getvalue()
+
+
+def table(rows, columns, **options):
+    return tfmt.generate_table(rows, columns, grid_style=FANCY, **options)
+
+
+def cells(out):
+    """The text of every cell of a drawn fancy-grid table, row by row (header included)."""
+    return [[cell.strip() for cell in line.strip("║").split("│")] for line in out.splitlines() if line.startswith("║")]
+
+
+# ---------------------------------------------------------------- delimited text
+
+def test_csv_from_standard_input_is_drawn_like_the_library_draws_it():
+    status, out, err = run([], "name,city\nAnn,Oslo\nBob,Rome\n")
+    assert (status, err) == (0, "")
+    assert out == table([("Ann", "Oslo"), ("Bob", "Rome")], ["name", "city"])
+
+
+def test_tsv():
+    assert cells(run([], "a\tb\n1\tx y\n")[1]) == [["a", "b"], ["1", "x y"]]
+
+
+def test_file_argument_and_dash(tmp_path):
+    path = tmp_path / "data.csv"
+    path.write_text("a,b\n1,2\n")
+    assert cells(run([str(path)])[1]) == [["a", "b"], ["1", "2"]]
+    assert cells(run(["-"], "a,b\n3,4\n")[1]) == [["a", "b"], ["3", "4"]]
+
+
+def test_missing_file_is_a_usage_error(tmp_path):
+    status, out, err = run([str(tmp_path / "absent.csv")])
+    assert status == 2 and out == "" and err.startswith("tfmt: ") and "absent.csv" in err
+
+
+def test_delimiter_option():
+    assert cells(run(["-d", "|"], "a|b\n1|2\n")[1]) == [["a", "b"], ["1", "2"]]
+
+
+def test_no_header_names_columns_by_position():
+    assert cells(run(["--no-header"], "x,y\n1,2\n")[1]) == [["1", "2"], ["x", "y"], ["1", "2"]]
+
+
+def test_ragged_rows_get_extra_columns_and_empty_cells():
+    assert cells(run([], "a,b\n1\n1,2,3\n")[1]) == [["a", "b", "3"], ["1", "", ""], ["1", "2", "3"]]
+
+
+def test_header_only_draws_an_empty_table():
+    assert cells(run([], "a,b\n")[1]) == [["a", "b"]]
+
+
+def test_empty_input_prints_nothing():
+    assert run([], "") == (0, "", "")
+    assert run([], "\n\n") == (0, "", "")
+
+
+def test_crlf_bom_and_invalid_utf8():
+    status, out, _ = run([], b"\xef\xbb\xbfa,b\r\n1,caf\xff\r\n")
+    assert status == 0 and cells(out) == [["a", "b"], ["1", "caf\ufffd"]]
+
+
+def test_quoted_field_spanning_lines():
+    out = run([], 'a,b\n"one\ntwo",2\n')[1]
+    assert cells(out) == [["a", "b"], ["one", "2"], ["two", ""]]
+
+
+def test_text_stream_is_accepted_as_input():
+    out = io.StringIO()
+    assert cli.main(["-g", "fancy"], stdin=io.StringIO("a,b\n1,2\n"), stdout=out, stderr=io.StringIO()) == 0
+    assert cells(out.getvalue()) == [["a", "b"], ["1", "2"]]
+
+
+def test_version(capsys):
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--version"])
+    assert stop.value.code == 0 and tfmt.__version__ in capsys.readouterr().out
+
+
+def test_the_library_does_not_import_the_command():
+    code = "import sys, tableformatter; print('tableformatter.cli' in sys.modules, 'argparse' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.split() == ["False", "False"]
+
+
+def test_python_dash_m():
+    done = subprocess.run([sys.executable, "-m", "tableformatter", "-g", "fancy"], input=b"a,b\n1,2\n", capture_output=True)
+    assert done.returncode == 0 and cells(done.stdout.decode()) == [["a", "b"], ["1", "2"]]
+
+
+# ---------------------------------------------------------------- JSON
+
+def test_jsonl_objects_take_the_union_of_their_keys_in_first_seen_order():
+    out = run([], '{"a": 1, "b": "x"}\n\n{"b": "y", "c": 3}\n')[1]
+    assert cells(out) == [["a", "b", "c"], ["1", "x", ""], ["", "y", "3"]]
+
+
+def test_jsonl_arrays_and_plain_values():
+    assert cells(run([], '[1, "x"]\n[2, "y"]\n')[1]) == [["1", "2"], ["1", "x"], ["2", "y"]]
+    assert cells(run(["-f", "jsonl"], '"one"\n42\n')[1]) == [["value"], ["one"], ["42"]]
+
+
+def test_json_values_keep_json_spelling():
+    out = run([], '{"t": true, "f": false, "n": null, "e": 1e3, "big": 1.50, "o": {"k": [1, null, "s"]}}\n{"t": 1}\n')[1]
+    assert cells(out)[1] == ["true", "false", "", "1e3", "1.50", '{"k": [1, null, "s"]}']
+
+
+def test_flatten():
+    out = run(["--flatten"], '{"id": 1, "addr": {"city": "Oslo", "geo": {"lat": 59.9}}, "tags": [1, 2]}\n{"id": 2}\n')[1]
+    assert cells(out)[:2] == [["id", "addr.city", "addr.geo.lat", "tags"], ["1", "Oslo", "59.9", "[1, 2]"]]
+
+
+def test_nested_draws_a_table_in_the_cell_and_deeper_values_as_json():
+    data = '{"id": 1, "addr": {"city": "Oslo", "geo": {"lat": 59.9}}}\n{"id": 2, "addr": {"city": "Rome"}}\n'
+    one = run(["--nested"], data)[1]
+    assert "city" in one and '{"lat": 59.9}' in one and "{'" not in one
+    two = run(["--depth", "2"], data)[1]
+    assert '{"lat"' not in two and "lat" in two and "59.9" in two
+
+
+def test_json_document_array_of_objects():
+    out = run([], '[\n  {"a": 1, "b": true},\n  {"a": 2, "b": null}\n]\n')[1]
+    assert cells(out) == [["a", "b"], ["1", "true"], ["2", ""]]
+    assert cells(run([], '[{"a": 1}, {"a": 2}]\n')[1]) == [["a"], ["1"], ["2"]]
+
+
+def test_json_document_of_another_shape_uses_the_librarys_guess():
+    out = run([], '{\n "name": ["Ann", "Bob"],\n "age": [31, 27]\n}\n')[1]
+    assert cells(out) == [["name", "age"], ["Ann", "31"], ["Bob", "27"]]
+
+
+def test_a_single_object_is_drawn_as_fields_and_values():
+    out = run([], '{"name": "x", "ok": true, "tags": ["a", "b"]}\n')[1]
+    assert [line.strip("║").split("║") for line in out.splitlines() if line.startswith("║")] == [
+        [" name ", " x          "], [" ok   ", " true       "], [" tags ", ' ["a", "b"] ']]
+    assert out.endswith("╝\n")
+
+
+def test_bad_json_line_draws_the_rows_before_it_and_fails():
+    status, out, err = run([], '{"a": 1}\n{"a": 2}\nnot json\n{"a": 3}\n')
+    assert status == 1 and cells(out) == [["a"], ["1"], ["2"]] and out.rstrip().endswith("╝")
+    assert err.startswith("tfmt: line 3: ") and "--skip-invalid" in err
+
+
+def test_bad_json_document():
+    status, out, err = run([], '[\n{"a": 1},\n')
+    assert status == 1 and out == "" and err.startswith("tfmt: ")
+
+
+def test_skip_invalid_reports_a_count():
+    status, out, err = run(["--skip-invalid"], '{"a": 1}\nnot json\nnor this\n{"a": 3}\n')
+    assert status == 0 and cells(out) == [["a"], ["1"], ["3"]]
+    assert err == "tfmt: skipped 2 lines that could not be read\n"
+
+
+# ---------------------------------------------------------------- aligned text
+
+KUBECTL = """\
+NAME                     READY   STATUS    RESTARTS   LAST SEEN
+web-5d4f8c7b9-abcde      1/1     Running   0          5m ago
+worker-7c9d8b6f5-xyz12   0/1     Pending   12         2h ago
+"""
+
+PS = """\
+    PID TTY          TIME CMD
+   1234 pts/0    00:00:01 bash
+  98765 pts/12   00:01:10 sleep 100
+"""
+
+DF = """\
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1       100G   40G   60G  40% /
+tmpfs           7.8G     0  7.8G   0% /dev/shm
+"""
+
+
+def test_aligned_text_with_wide_gaps():
+    assert cells(run([], KUBECTL)[1]) == [
+        ["NAME", "READY", "STATUS", "RESTARTS", "LAST SEEN"],
+        ["web-5d4f8c7b9-abcde", "1/1", "Running", "0", "5m ago"],
+        ["worker-7c9d8b6f5-xyz12", "0/1", "Pending", "12", "2h ago"]]
+
+
+def test_aligned_text_with_right_aligned_columns_and_one_space_headers():
+    assert cells(run([], PS)[1]) == [["PID", "TTY", "TIME", "CMD"], ["1234", "pts/0", "00:00:01", "bash"],
+                                     ["98765", "pts/12", "00:01:10", "sleep 100"]]
+
+
+def test_aligned_text_joins_a_header_word_that_has_no_values():
+    assert cells(run([], DF)[1]) == [["Filesystem", "Size", "Used", "Avail", "Use%", "Mounted on"],
+                                     ["/dev/sda1", "100G", "40G", "60G", "40%", "/"],
+                                     ["tmpfs", "7.8G", "0", "7.8G", "0%", "/dev/shm"]]
+
+
+def test_aligned_text_row_after_the_batch_that_overruns_its_column():
+    text = "NAME   STATE\nab     up\na-very-long-name down\n"
+    later = cells(run(["--sample", "1"], text)[1])[2:]  # the long name wraps in its narrow column
+    assert "".join(row[0] for row in later) == "a-very-long-name" and "".join(row[1] for row in later) == "down"
+
+
+def test_aligned_text_without_a_header():
+    assert cells(run(["--no-header"], "ab   1\ncd  22\n")[1]) == [["1", "2"], ["ab", "1"], ["cd", "22"]]
+
+
+def test_words_format():
+    assert cells(run(["-f", "words"], "a b   c\n1  2 3\n")[1]) == [["a", "b", "c"], ["1", "2", "3"]]
+
+
+# ---------------------------------------------------------------- detection
+
+@pytest.mark.parametrize("first, expected", [
+    ('{"a": 1}', "jsonl"), ("{", "json"), ('{"a": [', "json"),
+    ("[1, 2]", "jsonl"), ('[{"a": 1}]', "json"), ("[", "json"), ("[[1, 2], [3, 4]]", "json"),
+    ("a\tb", "tsv"), ("a,b", "csv"), ("a;b", "csv"), ("NAME   AGE, YEARS", "columns"), ("NAME AGE", "columns"),
+])
+def test_detection(first, expected):
+    assert cli.detect(first)[0] == expected
+
+
+def test_detection_of_semicolons_and_forcing_a_format():
+    assert cells(run([], "a;b\n1;2\n")[1]) == [["a", "b"], ["1", "2"]]
+    assert cells(run([], "a,b;c\n1,2;3\n")[1]) == [["a", "b;c"], ["1", "2;3"]]
+    assert cells(run(["-f", "columns"], "a,b  c\n1,2  3\n")[1]) == [["a,b", "c"], ["1,2", "3"]]
+
+
+# ---------------------------------------------------------------- output options
+
+def test_columns_option_selects_and_orders():
+    assert cells(run(["-c", "b,a"], "a,b,c\n1,2,3\n")[1]) == [["b", "a"], ["2", "1"]]
+    assert cells(run(["-c", "b,zz"], '{"a": 1, "b": 2}\n{"a": 1}\n')[1]) == [["b", "zz"], ["2", ""], ["", ""]]
+
+
+def test_unknown_column_in_a_header_format_is_a_usage_error():
+    status, out, err = run(["-c", "a,nope"], "a,b\n1,2\n")
+    assert status == 2 and out == "" and "nope" in err and "a, b" in err
+
+
+@pytest.mark.parametrize("name, grid", [("fancy", tfmt.FancyGrid), ("alternating", tfmt.AlternatingRowGrid),
+                                        ("sparse", tfmt.SparseGrid), ("inner", tfmt.InnerGrid)])
+def test_grid_option(name, grid):
+    out = io.StringIO()
+    args = ["-g", name, "--color", "never"]
+    assert cli.main(args, stdin=io.BytesIO(b"a,b\n1,2\n3,4\n"), stdout=out, stderr=io.StringIO()) == 0
+    renderer = tfmt.BuiltinRenderer(grid=grid(), palette="none")
+    expected = tfmt.ingest([("1", "2"), ("3", "4")], columns=["a", "b"]).render(renderer)
+    assert out.getvalue() == expected
+
+
+def test_width_option_and_default():
+    text = "a,b\n" + "word " * 30 + ",x\n"
+    assert max(wcswidth(line) for line in run([], text)[1].splitlines()) > 150  # not a terminal: no limit
+    assert max(wcswidth(line) for line in run(["-w", "40"], text)[1].splitlines()) == 40
+    assert run(["-w", "0"], text)[1] == run([], text)[1]
+
+
+def test_width_defaults_to_the_terminal_when_output_is_one(monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.setenv("COLUMNS", "30")
+    out = Terminal()
+    cli.main(["-g", "fancy", "--color", "never"], stdin=io.BytesIO(b"a,b\n" + b"word " * 30 + b",x\n"), stdout=out,
+             stderr=io.StringIO())
+    assert max(wcswidth(line) for line in out.getvalue().splitlines()) == 30
+
+
+def test_max_col_width_and_wrap_modes():
+    text = "a\nabcdefghijklmnopqrstuvwxyz\n"
+    assert cells(run(["--max-col-width", "10"], text)[1])[1:] == [["abcdefghij"], ["klmnopqrst"], ["uvwxyz"]]
+    assert cells(run(["--max-col-width", "10", "--wrap", "truncate"], text)[1])[1:] == [["abcdefghi…"]]
+    assert cells(run(["--max-col-width", "10", "--wrap", "truncate-front"], text)[1])[1:] == [["…rstuvwxyz"]]
+    assert cells(run(["--max-col-width", "11", "--wrap", "truncate-middle"], text)[1])[1:] == [["abcd … wxyz"]]
+
+
+def test_hide_header():
+    assert cells(run(["--hide-header"], "a,b\n1,2\n")[1]) == [["1", "2"]]
+
+
+def test_color_option():
+    args, data = ["-g", "alternating"], b"a\n1\n2\n3\n"
+    def drawn(*extra, stream=io.StringIO):
+        out = stream()
+        cli.main([*args, *extra], stdin=io.BytesIO(data), stdout=out, stderr=io.StringIO())
+        return out.getvalue()
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+    assert "\x1b[" in drawn("--color", "always")
+    assert "\x1b[" not in drawn("--color", "never", stream=Terminal)
+    assert "\x1b[" not in drawn() and "\x1b[" in drawn(stream=Terminal)
+
+
+def test_numeric_columns_are_right_aligned_and_untouched():
+    out = run([], "name,n,mixed\na,1,5\nbb,\nccc,\"1,234.50\",x\n")[1]
+    assert out.splitlines()[1] == "║ name │        n │ mixed ║"
+    assert out.splitlines()[3:8:2] == ["║ a    │        1 │ 5     ║", "║ bb   │          │       ║",
+                                       "║ ccc  │ 1,234.50 │ x     ║"]
+    assert run([], '{"n": 1.50}\n{"n": -2e3}\n')[1].splitlines()[3:6:2] == ["║ 1.50 ║", "║ -2e3 ║"]
+
+
+def test_transpose():
+    out = run(["--transpose"], "name,age\nAnn,31\nBob,27\n")[1]
+    assert [line for line in out.splitlines() if line.startswith("║")] == ["║ name ║ Ann │ Bob ║", "║  age ║ 31  │ 27  ║"]
+
+
+def test_bad_option_value_is_a_usage_error(capsys):
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--sample", "0"], stdin=io.BytesIO(b""))
+    assert stop.value.code == 2
+
+
+# ---------------------------------------------------------------- the first batch, streaming, endings
+
+class Live:
+    """A standard input that hands out a line only when the test says so."""
+
+    def __init__(self):
+        self._lines, self._ready = [], threading.Semaphore(0)
+
+    def send(self, line):
+        self._lines.append(line)
+        self._ready.release()
+
+    def readline(self):
+        self._ready.acquire()
+        line = self._lines.pop(0)
+        if isinstance(line, BaseException):
+            raise line
+        return line
+
+
+class Watched(io.StringIO):
+    """Standard output that lets a test wait until some text has been written."""
+
+    def __init__(self):
+        super().__init__()
+        self._changed = threading.Condition()
+
+    def write(self, text):
+        with self._changed:
+            written = super().write(text)
+            self._changed.notify_all()
+        return written
+
+    def wait_for(self, text):
+        with self._changed:
+            assert self._changed.wait_for(lambda: text in self.getvalue(), timeout=5), self.getvalue()
+
+
+def live(args, **options):
+    source, out, err, result = Live(), Watched(), io.StringIO(), {}
+    def work():
+        result["status"] = cli.main(["-g", "fancy", *args], stdin=source, stdout=out, stderr=err, quiet=0.05, **options)
+    thread = threading.Thread(target=work)
+    thread.start()
+    def finish():
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+        return result["status"], out.getvalue(), err.getvalue()
+    return source, out, finish
+
+
+def test_a_quiet_stream_is_drawn_before_it_ends_and_later_rows_one_at_a_time():
+    source, out, finish = live([])
+    source.send(b'{"a": "first"}\n')
+    out.wait_for("first")
+    assert "╝" not in out.getvalue()
+    source.send(b'{"a": "next"}\n')
+    out.wait_for("next")
+    assert "╝" not in out.getvalue()
+    source.send(b"")
+    status, text, err = finish()
+    assert (status, err) == (0, "") and cells(text) == [["a"], ["first"], ["next"]] and text.rstrip().endswith("╝")
+
+
+def test_a_header_alone_is_not_drawn_until_a_row_or_the_end_arrives():
+    source, out, finish = live([])
+    source.send(b"name,city\n")
+    threading.Event().wait(0.2)
+    assert out.getvalue() == ""
+    source.send(b"Ann,Oslo\n")
+    out.wait_for("Oslo")
+    source.send(b"")
+    assert finish()[0] == 0
+
+
+def test_sample_caps_the_batch_and_all_waits_for_the_end():
+    text = "a\nx\nwider\n"
+    assert cells(run(["--sample", "1"], text)[1])[1:] == [["x"], ["w"], ["i"], ["d"], ["e"], ["r"]]
+    assert cells(run([], text)[1])[1:] == [["x"], ["wider"]]
+    source, out, finish = live(["--all"])
+    source.send(b"a\n")
+    source.send(b"x\n")
+    threading.Event().wait(0.2)
+    assert out.getvalue() == ""
+    source.send(b"wider\n")
+    source.send(b"")
+    assert cells(finish()[1])[1:] == [["x"], ["wider"]]
+
+
+def test_a_live_stream_shares_the_spare_width_among_its_columns():
+    source, out, finish = live(["-w", "40"])
+    source.send(b'{"a": "x", "b": "y"}\n')
+    out.wait_for("y")
+    source.send(b'{"a": "fifteen letters", "b": "more text here"}\n')
+    source.send(b"")
+    text = finish()[1]
+    assert cells(text)[2] == ["fifteen letters", "more text here"]
+    assert {wcswidth(line) for line in text.splitlines()} == {39}
+
+
+def test_a_field_first_seen_after_the_batch_is_reported():
+    status, out, err = run(["--sample", "1"], '{"a": 1}\n{"a": 2, "zz": 5}\n{"a": 3, "zz": 6, "y": 0}\n')
+    assert status == 0 and cells(out) == [["a"], ["1"], ["2"], ["3"]]
+    assert err == "tfmt: 2 rows had fields that are not shown: zz, y (name columns with -c, or raise --sample)\n"
+    assert run(["--sample", "1", "-c", "a"], '{"a": 1}\n{"a": 2, "zz": 5}\n')[2] == ""
+
+
+def test_an_interrupt_closes_the_table():
+    source, out, finish = live([])
+    source.send(b'{"a": "first"}\n')
+    out.wait_for("first")
+    source.send(KeyboardInterrupt())
+    status, text, err = finish()
+    assert status == 130 and text.rstrip().endswith("╝") and err == ""
+
+
+def test_a_closed_output_pipe_ends_quietly():
+    class Closed(io.StringIO):
+        def write(self, text):
+            raise BrokenPipeError
+    err = io.StringIO()
+    assert cli.main([], stdin=io.BytesIO(b"a\n1\n"), stdout=Closed(), stderr=err) == 0 and err.getvalue() == ""
+
+
+def test_output_that_cannot_encode_the_grid_replaces_characters():
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="ascii", errors="strict")
+    assert cli.main(["-g", "fancy"], stdin=io.BytesIO(b"a\n1\n"), stdout=out, stderr=io.StringIO()) == 0
+    out.flush()
+    assert b" a " in raw.getvalue() and b" 1 " in raw.getvalue() and b"?" in raw.getvalue()
+
+
+def test_json_round_trip_of_compact_text():
+    out = run([], '{"o": {"k": [1.0, true, null, "s\\"q"]}}\n{"o": 1}\n')[1]
+    assert json.loads(cells(out)[1][0]) == {"k": [1.0, True, None, 's"q']}
