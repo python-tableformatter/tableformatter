@@ -644,3 +644,49 @@ def test_a_first_line_that_does_not_line_up_with_the_rest_is_not_a_header():
     assert rows[0] == ["1", "2", "3", "4", "5", "6", "7", "8", "9"] and rows[1][0] == "total 12"
     assert rows[2] == ["-rw-r--r--", "1", "ann", "staff", "7875", "Jan", "1", "20:12", "CHANGELOG.md"]
     assert cells(run([], "NAME\nalpha\nbeta\n")[1]) == [["NAME"], ["alpha"], ["beta"]]  # one real column keeps its header
+
+
+TOP = """\
+top - 21:23:35 up 11 days,  4:27,  0 user,  load average: 0.11, 0.19, 0.19
+Tasks: 167 total,   1 running, 166 sleeping,   0 stopped,   0 zombie
+
+    PID USER      PR  NI    VIRT    RES S  %CPU COMMAND
+    657 root      20   0 2992756  75384 S  18.2 containerd
+    734 root      20   0 5292500 109248 S   9.1 dockerd
+     12 ann       20   0    7000   3000 S   0.0 bash
+"""
+
+
+def test_skip_ignores_leading_lines():
+    assert cells(run(["--skip", "2"], TOP)[1]) == [
+        ["PID", "USER", "PR", "NI", "VIRT", "RES", "S", "%CPU", "COMMAND"],
+        ["657", "root", "20", "0", "2992756", "75384", "S", "18.2", "containerd"],
+        ["734", "root", "20", "0", "5292500", "109248", "S", "9.1", "dockerd"],
+        ["12", "ann", "20", "0", "7000", "3000", "S", "0.0", "bash"]]
+    assert cells(run(["--skip", "1"], "junk\na,b\n1,2\n")[1]) == [["a", "b"], ["1", "2"]]
+    assert run(["--skip", "5"], "a,b\n1,2\n") == (0, "", "")
+    assert run(["--skip", "1"], 'junk\n{"a": 1}\nbad\n')[2].startswith("tfmt: line 3: ")
+
+
+def test_separator_lines_are_not_rows():
+    text = "Package   Version\n--------- -------\nattrs     26.1.0\nwcwidth   0.2.13\n"
+    assert cells(run([], text)[1]) == [["Package", "Version"], ["attrs", "26.1.0"], ["wcwidth", "0.2.13"]]
+    text = "Name      Version\n+++-=====-=======\nadduser   3.137\n=================\n"
+    assert cells(run([], text)[1]) == [["Name", "Version"], ["adduser", "3.137"]]
+    assert cells(run(["-f", "words"], "a b\n--- ---\n1 2\n")[1]) == [["a", "b"], ["1", "2"]]
+    assert cells(run([], "a,b\n-,--\n")[1]) == [["a", "b"], ["-", "--"]]  # delimited text means what it says
+
+
+def test_an_object_that_only_wraps_an_array_of_records_is_unwrapped():
+    pretty = '{\n  "blockdevices": [\n    {"name": "sda", "ro": true},\n    {"name": "sdb", "ro": false}\n  ]\n}\n'
+    assert cells(run([], pretty)[1]) == [["name", "ro"], ["sda", "true"], ["sdb", "false"]]
+    assert cells(run([], '{"items": [{"id": 1}, {"id": 2}]}\n')[1]) == [["id"], ["1"], ["2"]]
+    assert cells(run([], '{"items": [1, 2]}\n')[1]) == [["items"], ["1"], ["2"]]  # a column of plain values
+    assert "total" in run([], '{"items": [{"id": 1}], "total": 1}\n')[1]
+
+
+def test_a_rule_under_the_header_defines_the_columns():
+    text = ("Package   Version Editable project location\n--------- ------- -------------------------\n"
+            "attrs     26.1.0\nmy pkg    1.0     /home/ann/src/my pkg\n")
+    assert cells(run([], text)[1]) == [["Package", "Version", "Editable project location"], ["attrs", "26.1.0", ""],
+                                       ["my pkg", "1.0", "/home/ann/src/my pkg"]]

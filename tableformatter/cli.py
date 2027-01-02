@@ -286,12 +286,13 @@ def _delimited(feed: _Feed, args: argparse.Namespace, state: _State) -> Iterator
 
 def _words(feed: _Feed, args: argparse.Namespace, state: _State) -> Iterator[Any]:
     for line in feed:
-        yield line.split() or None
+        yield None if _is_rule(line) else line.split() or None
 
 
 def _aligned(feed: _Feed, args: argparse.Namespace, state: _State, batch: list[str]) -> Iterator[Any]:
-    lines = [_plain(line) for line in batch if line.strip()]
-    starts = _column_starts(lines, header=not args.no_header)
+    lines = [_plain(line) for line in batch if line.strip() and not _is_rule(line)]
+    ruled = next((_ruled(line) for line in batch if _is_rule(line) and len(line.split()) > 1), None)
+    starts = ruled or _column_starts(lines, header=not args.no_header)
     if not args.no_header and len(starts) == 1 and len(lines) > 2:
         # One column under the first line, yet the lines below it agree on several (`ls -l` under its "total"
         # line): the first line is not a header. Treat it as data and name the columns by position.
@@ -300,7 +301,19 @@ def _aligned(feed: _Feed, args: argparse.Namespace, state: _State, batch: list[s
             starts, args.no_header = below, True
     for line in feed:
         text = _plain(line)
-        yield _cut(text, starts) if text else None
+        yield _cut(text, starts) if text and not _is_rule(line) else None
+
+
+def _ruled(line: str) -> list[tuple[int, int]]:
+    """The columns a rule such as `-----  ---- ------` marks out: one under each of its strokes."""
+    text = line.rstrip("\r\n").expandtabs()
+    return [(match.start(), match.end()) for match in re.finditer(r"\S+", text)]
+
+
+def _is_rule(line: str) -> bool:
+    """A line that only draws a rule under a header or between rows, such as `-----  ----` or `+++-====`."""
+    text = line.strip()
+    return len(text) >= 3 and not text.strip("-=+| ")
 
 
 def _plain(line: str) -> list[str]:
@@ -448,6 +461,7 @@ def _columns(shown: list[str], rows: list[list[Any]], spare: int, limit: int | N
 
 def _draw(args: argparse.Namespace, lines: _Lines, batch: list[str], out: _Output, state: _State) -> int:
     feed = _Feed(batch, lines, state)
+    feed.number = args.skip if isinstance(lines, _Lines) else 0
     if args.format == "columns":
         records = _aligned(feed, args, state, batch)
     else:
@@ -472,7 +486,7 @@ def _draw(args: argparse.Namespace, lines: _Lines, batch: list[str], out: _Outpu
         header = [] if args.no_header or not first else [str(name) for name in first.pop(0)]
     elif (args.detected and lines.ended and len(first) == 1 and isinstance(first[0], dict)
           and not state.problem and not state.interrupted):
-        return _draw_document(args, first[0], out)  # one object and nothing else: a document, not a one-row table
+        return _draw_whole(args, first[0], out, state)  # one object and nothing else: a document, not a row
     names = _names(first, header)
     if args.flatten and header is None:
         # An object that is null in some records would leave an empty column beside its parent.child columns.
@@ -519,6 +533,19 @@ def _table(args: argparse.Namespace, data: Any, columns: Any) -> tfmt.Table:
 
 def _renderer(args: argparse.Namespace) -> tfmt.BuiltinRenderer:
     return tfmt.BuiltinRenderer(grid=args.grid, palette=args.palette, width=args.width)
+
+
+def _draw_whole(args: argparse.Namespace, document: Any, out: _Output, state: _State) -> int:
+    """Draw a JSON document that has been read completely: as records when it holds records, else as it is."""
+    def records(value: Any) -> bool:
+        return isinstance(value, list) and bool(value) and all(isinstance(item, dict) for item in value)
+
+    if isinstance(document, dict) and len(document) == 1 and records(next(iter(document.values()))):
+        document = next(iter(document.values()))  # {"items": [...]}: the array is the table
+    if not records(document):
+        return _draw_document(args, document, out)
+    args.format, args.detected = "jsonl", False
+    return _draw(args, _Ended(), [_compact(row) + "\n" for row in document], out, state)
 
 
 def _draw_document(args: argparse.Namespace, document: Any, out: _Output) -> int:
@@ -589,6 +616,8 @@ def _parser() -> argparse.ArgumentParser:
                          "aligned text cut at its blank gaps, words splits each line on spaces")
     reading.add_argument("-d", "--delimiter", metavar="CHAR", help="field delimiter (implies csv)")
     reading.add_argument("--no-header", action="store_true", help="the first line is data, not column names")
+    reading.add_argument("--skip", type=_not_negative, default=0, metavar="N",
+                         help="ignore the first N lines (summary lines before the table, as top prints)")
     reading.add_argument("--flatten", action="store_true", help="nested JSON objects become parent.child columns")
     reading.add_argument("--skip-invalid", action="store_true", help="ignore lines that cannot be read")
     reading.add_argument("--sample", type=_positive, default=SAMPLE, metavar="N",
@@ -658,17 +687,14 @@ def main(argv: list[str] | None = None, stdin: Any = None, stdout: Any = None, s
         elif stdin is None:
             stdin = sys.stdin.buffer
         lines = _Lines(stdin)
+        for _ in range(args.skip):
+            if lines.get() is _END:
+                break
         batch = _first_lines(lines, args, quiet, state)
         if args.format is None:  # nothing but blank lines
             status = 0
         elif args.format == "json":
-            document = _read_document(args, lines, batch)
-            rows = document if isinstance(document, list) and document and all(isinstance(i, dict) for i in document) else None
-            if rows is None:
-                status = _draw_document(args, document, out)
-            else:
-                args.format, args.detected = "jsonl", False
-                status = _draw(args, _Ended(), [_compact(row) + "\n" for row in rows], out, state)
+            status = _draw_whole(args, _read_document(args, lines, batch), out, state)
         else:
             status = _draw(args, lines, batch, out, state)
     except _Problem as problem:

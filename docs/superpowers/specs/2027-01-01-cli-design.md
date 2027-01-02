@@ -82,6 +82,11 @@ Automatic detection looks at the first non-blank line only, so a live stream is 
 
 `words` is never detected; it is chosen with `-f words`.
 
+In `columns` and `words` input, a line made only of `-`, `=`, `+`, `|` and spaces (three or more) draws a rule
+and is left out; in `columns` input, the first such line with more than one stroke defines the columns (one
+under each stroke) in place of gap detection. A JSON document that is an object with one key holding an array of objects is drawn as that
+array.
+
 One more rule after reading: when detected (not forced) `jsonl` input turns out to be a single object and
 nothing else, it is treated as a `json` document. So `curl .../thing.json | tfmt` showing
 `{"name": "x", "tags": [...]}` gets the library's guess for a single object, not a one-row table.
@@ -147,6 +152,7 @@ exits quietly with status 0.
 | `--flatten` | turn nested JSON objects into `parent.child` columns (done while reading, so it streams). Arrays are left as values |
 | `--transpose` | one column per record, one row per field |
 | `--no-header` | input has no header line |
+| `--skip N` | ignore the first N lines of input (summary lines before the table) |
 | `--hide-header` | do not draw the header row |
 | `--color WHEN` | `auto` (default: colour only when output is a terminal), `always`, `never`. The CLI carries its own plain ANSI palette, so colour does not depend on `colorama` or `colored` being installed |
 | `--skip-invalid` | ignore lines that cannot be parsed: JSONL lines that are not JSON, and anything the `csv` module rejects. Reported once, as a count, on standard error at the end |

@@ -287,12 +287,15 @@ similar first and pipe the result in.
 | Format | Input |
 |---|---|
 | `jsonl` | one JSON value per line. Columns are the union of the keys |
-| `json` | one whole JSON document of any shape the library can guess; a single object is drawn as fields and values |
+| `json` | one whole JSON document of any shape the library can guess; a single object is drawn as fields and values, and an object that only wraps an array of records (`{"items": [...]}`) is drawn as those records |
 | `csv`, `tsv` | delimited text; `-d ';'` sets another delimiter |
 | `columns` | aligned text such as `ps`, `df` or `kubectl` print: cut at the blank gaps that run down every line |
 | `words` | each line split on spaces (never guessed: ask with `-f words`) |
 
-The first line of delimited and aligned text names the columns unless `--no-header` is given. JSON values are
+The first line of delimited and aligned text names the columns unless `--no-header` is given. `--skip N`
+ignores the first N lines, for tools that print a summary before their table (`top -bn1 | tfmt --skip 6`). In
+aligned text, a line that only draws a rule (`-----  ----`) is left out, and a rule of several strokes under the
+header marks out the columns exactly. JSON values are
 shown as JSON spells them (`true`, `1e3`, an empty cell for `null`). Nested values print as JSON text;
 `--flatten` turns nested objects into `parent.child` columns, and `--nested` or `--depth N` draws them as
 tables inside their cells (which reads all input first).
