@@ -540,6 +540,9 @@ class Table:
     sample: int | None = None
     """Measure column widths on the first N rows only; later, wider cells wrap to the width found. None: all rows."""
     default_formatters: bool = True
+    fields_in_rows: bool = False
+    """Each row is a field and not a record (a transposed table, a single object drawn as fields and values), so
+    the values in a column have nothing in common: formatters that look at a whole column get each value alone."""
     """Use the built-in type formatters (an Enum shows its name). Off for 0.1.x-style calls that give columns."""
     nesting_path: frozenset = field(default_factory=frozenset, repr=False, compare=False)
     """Identities of the values this table is nested inside, so a value that contains itself is drawn once."""
@@ -613,7 +616,8 @@ class Table:
         return Table(columns=new_columns, rows=new_rows, style=copy.copy(self.style),
                      show_header=heading_source is not None, row_header=header_visible,
                      max_table_width=self.max_table_width, formatters=self.formatters,
-                     default_formatters=self.default_formatters, nesting_path=self.nesting_path,
+                     default_formatters=self.default_formatters, fields_in_rows=not self.fields_in_rows,
+                     nesting_path=self.nesting_path,
                      nesting_depth=self.nesting_depth, options=self.options)
 
     def flatten(self, column: Column | str | int) -> list[Column]:

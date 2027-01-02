@@ -1,7 +1,9 @@
 """Value formatting: the bundled formatters, type formatters, and the rule for what a cell shows."""
 from __future__ import annotations
 
+import decimal
 import enum
+import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -54,9 +56,99 @@ class FormatCommas:
         return format(number, ',d')
 
 
+class ColumnFormatter:
+    """A formatter that looks at its whole column before formatting any of it.
+
+    Write `for_column(values)`: it is called once per column with the values about to be formatted there (all
+    rows, or the first `sample` rows), and returns the function that formats each one. Nothing is remembered
+    on the formatter itself, so one object can serve many columns and tables. Where a column's values have
+    nothing in common (a transposed table, a single object drawn as fields and values, a cell's own formatter)
+    each value is given alone.
+
+    Any callable object with a `for_column` method is treated this way; this class only saves writing __call__.
+    """
+
+    def for_column(self, values: Sequence[Any]) -> Callable[[Any], str]:
+        raise NotImplementedError
+
+    def __call__(self, value: Any) -> str:
+        return self.for_column([value])(value)
+
+
+class AlignDecimal(ColumnFormatter):
+    """Pads numbers with spaces so that their decimal points line up. No digit is changed.
+
+    Whole numbers come out right-justified. Numbers it cannot place (1e-07, nan) are right-justified too; None
+    is blank; text that is not a number is returned as it is.
+    """
+
+    _PLACED = re.compile(r"([-+]?[\d,_]*)((?:\.\d*)?%?)")
+
+    def for_column(self, values: Sequence[Any]) -> Callable[[Any], str]:
+        split = self._split
+        before = after = loose = 0
+        for value in values:
+            parts = split(value)
+            if parts is not None:
+                whole, rest = parts
+                if rest is None:
+                    loose = max(loose, len(whole))
+                else:
+                    before, after = max(before, len(whole)), max(after, len(rest))
+        width = max(before + after, loose)
+        tail = ' ' * after
+
+        def aligned(value: Any) -> str:
+            if type(value) is int:  # the common case, kept short
+                return str(value).rjust(before) + tail
+            parts = split(value)
+            if parts is None:
+                return '' if value is None or value is MISSING else str(value)
+            whole, rest = parts
+            return whole.rjust(width) if rest is None else whole.rjust(before) + rest.ljust(after)
+
+        return aligned
+
+    @classmethod
+    def _split(cls, value: Any) -> tuple[str, str | None] | None:
+        """(digits before the point, the rest) of a number; (text, None) for a number that has no place
+        (1e-07, nan); None for anything that is not a number."""
+        kind = type(value)
+        if kind is int:
+            return str(value), ''
+        if kind is float:
+            text = repr(value)
+            if 'e' in text or 'n' in text:  # 1e-07, nan, inf
+                return text, None
+            whole, _, fraction = text.partition('.')
+            return whole, '.' + fraction
+        if isinstance(value, str):
+            text = value.strip()
+            if not text or not (text[0].isdigit() or text[0] in '+-.'):
+                return None
+        elif isinstance(value, (int, float, decimal.Decimal)) and not isinstance(value, bool):
+            text = str(value)
+        else:
+            return None
+        match = cls._PLACED.fullmatch(text)
+        if match and any(map(str.isdigit, text)):
+            return match.group(1), match.group(2)
+        return (text, None) if _is_float(text) else None
+
+
+def _is_float(text: str) -> bool:
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+_ALIGN_DECIMAL = AlignDecimal()
 _TYPE_FORMATTERS: dict[type, Callable[[Any], str]] = {}
 # Built in, and tried last. Tables drawn for 0.1.x-style calls with columns skip these (Table.default_formatters).
-_DEFAULT_FORMATTERS: dict[type, Callable[[Any], str]] = {enum.Enum: lambda member: member.name}
+_DEFAULT_FORMATTERS: dict[type, Callable[[Any], str]] = {
+    enum.Enum: lambda member: member.name, int: _ALIGN_DECIMAL, float: _ALIGN_DECIMAL, decimal.Decimal: _ALIGN_DECIMAL}
 MAX_NESTING = 32
 _UNSET: Any = object()
 
@@ -121,14 +213,54 @@ class Resolver:
         self._maps = (table.formatters,) if table.formatters else ()
         self._by_type: dict[type, Any] = {}
         self._for_str = find_formatter(str, self._maps, table.default_formatters)
+        self._bound: dict[tuple[int, int], Callable[[Any], str]] = {}  # (column, formatter) -> its per-column form
+
+    def prepare(self, rows: Sequence[Any]) -> None:
+        """Give every formatter that has `for_column` the values it is about to format in each column."""
+        table = self.table
+        candidates = [*table.formatters.values(), *_TYPE_FORMATTERS.values(),
+                      *(_DEFAULT_FORMATTERS.values() if table.default_formatters else ())]
+        by_type = any(hasattr(formatter, 'for_column') for formatter in candidates)
+        text_aware = hasattr(self._for_str, 'for_column')
+        for column in table.columns:
+            own = column.formatter
+            if (own is not None and not hasattr(own, 'for_column')) or (own is None and not by_type):
+                continue
+            groups: dict[int, tuple[Any, list[Any]]] = {}
+            for row in rows:
+                cell = row.cell(column)
+                value = cell.value
+                if cell.formatter is not None or value is MISSING:
+                    continue
+                formatter = own
+                if formatter is None:
+                    kind = type(value)
+                    if kind is str and not text_aware:
+                        continue
+                    formatter = self._by_type.get(kind, _UNSET)
+                    if formatter is _UNSET:
+                        formatter = self._by_type[kind] = find_formatter(kind, self._maps, table.default_formatters)
+                    if formatter is None or not hasattr(formatter, 'for_column'):
+                        continue
+                groups.setdefault(id(formatter), (formatter, []))[1].append(value)
+            for formatter, values in groups.values():
+                if table.fields_in_rows:
+                    self._bound[id(column), id(formatter)] = _alone(formatter)
+                else:
+                    self._bound[id(column), id(formatter)] = formatter.for_column(values)
 
     def resolve(self, column: Column, cell: Cell) -> str | Table:
         """The cell's text, or a Table when the value is to be drawn nested."""
         value = cell.value
         if value is MISSING:
             return ''
-        formatter = cell.formatter or column.formatter
+        formatter = cell.formatter
         if formatter is not None:
+            return formatter(value)
+        formatter = column.formatter
+        if formatter is not None:
+            if self._bound:
+                return self._bound.get((id(column), id(formatter)), formatter)(value)
             return formatter(value)
         kind = type(value)
         if kind is str:
@@ -137,6 +269,8 @@ class Resolver:
         if formatter is _UNSET:
             formatter = self._by_type[kind] = find_formatter(kind, self._maps, self.table.default_formatters)
         if formatter is not None:
+            if self._bound:
+                return self._bound.get((id(column), id(formatter)), formatter)(value)
             return formatter(value)
         if value is None:
             return ''
@@ -158,6 +292,11 @@ class Resolver:
         nested.nesting_path = table.nesting_path | {id(value)}
         nested.nesting_depth = max(table.nesting_depth - 1, 0)
         return nested
+
+
+def _alone(formatter: Any) -> Callable[[Any], str]:
+    """A column-aware formatter applied to each value by itself."""
+    return lambda value: formatter.for_column([value])(value)
 
 
 def cell_text(column: Column, cell: Cell) -> str:

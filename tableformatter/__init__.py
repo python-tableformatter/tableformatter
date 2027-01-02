@@ -4,7 +4,14 @@ import importlib.metadata
 from .colors import Palette, TableColors
 from .compat import TableFormatter, generate_table
 from .describe import Col, clear_cache, column
-from .formatting import FormatBytes, FormatCommas, register_formatter, unregister_formatter
+from .formatting import (
+    AlignDecimal,
+    ColumnFormatter,
+    FormatBytes,
+    FormatCommas,
+    register_formatter,
+    unregister_formatter,
+)
 from .ingest import ingest, register_handler, register_inspector, unregister_handler, unregister_inspector
 from .model import (
     MISSING,
@@ -47,6 +54,7 @@ __all__ = [
     "MISSING",
     "TAB_WIDTH",
     "Accessor",
+    "AlignDecimal",
     "AlternatingRowGrid",
     "AttrAccessor",
     "BuiltinRenderer",
@@ -56,6 +64,7 @@ __all__ = [
     "Col",
     "Column",
     "ColumnAlignment",
+    "ColumnFormatter",
     "FancyGrid",
     "FormatBytes",
     "FormatCommas",

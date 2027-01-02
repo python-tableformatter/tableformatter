@@ -15,6 +15,15 @@ ALIGN_V = [ColumnAlignment.AlignTop, ColumnAlignment.AlignCenter, ColumnAlignmen
 CASES = 300
 
 
+@pytest.fixture(autouse=True)
+def numbers_as_0_1_x_drew_them(monkeypatch):
+    """Guessed tables line numbers up on the decimal point in 1.0, on purpose. These comparisons are about
+    everything else, so they run with that built-in default taken out."""
+    from tableformatter import formatting
+    plain = {kind: f for kind, f in formatting._DEFAULT_FORMATTERS.items() if not isinstance(f, tfmt.AlignDecimal)}
+    monkeypatch.setattr(formatting, "_DEFAULT_FORMATTERS", plain)
+
+
 def _summary(row):
     return f"<{type(row).__name__}>"
 

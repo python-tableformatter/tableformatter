@@ -42,7 +42,7 @@ def test_lookup_walks_the_mro_most_specific_first(registered):
     assert find_formatter(Child)(Child()) == "base"
     registered(Child, lambda v: "child")
     assert find_formatter(Child)(Child()) == "child" and find_formatter(Base)(Base()) == "base"
-    assert find_formatter(int) is None
+    assert find_formatter(int, defaults=False) is None and find_formatter(int) is not None  # built in: AlignDecimal
 
 
 def test_table_formatter_beats_global_and_column_formatter_beats_both(registered):

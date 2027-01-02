@@ -152,6 +152,35 @@ class serves its subclasses; the most specific class wins. Two exceptions avoid 
 does not format `True` and `False`, and an `int` or `str` formatter does not format enum members; register one
 for `bool`, `enum.Enum` or the enum class instead. `tfmt.FormatBytes()` and `tfmt.FormatCommas()` are included.
 
+**Numbers line up on the decimal point.** In guessed tables and `tfmt.ingest()`, ints, floats and `Decimal`s in
+a column are padded so their points line up; whole numbers come out right-justified. No digit is changed.
+```
+║ price  ║
+║ 12.5   ║
+║  3     ║
+║  0.125 ║
+```
+This is `tfmt.AlignDecimal()`, a built-in default for those types. Use it on any column
+(`tfmt.Column("price", formatter=tfmt.AlignDecimal())`, also for numbers held as text), turn it off for a column
+with `formatter=str`, or for a table with `table.default_formatters = False`. Tables drawn by 0.1.x-style calls
+that pass columns are not affected.
+
+**Formatters that look at their whole column.** `AlignDecimal` is built on a hook any formatter can use: give
+it a `for_column(values)` method, and before the table is drawn it is called once per column with the values it
+is about to format there; what it returns formats each one.
+```Python
+class Share(tfmt.ColumnFormatter):                      # each value as a share of its column's total
+    def for_column(self, values):
+        total = sum(values)
+        return lambda value: f"{value / total:.0%}"
+
+tfmt.Column("votes", formatter=Share())
+```
+A formatter registered for a type gets the values of that type in each column; one object registered for
+several types gets them together. With `sample=N` or `tfmt.stream()` it sees the sampled rows only, and later
+rows are formatted by what it returned. In a transposed table, and for a single object drawn as fields and
+values, a column's values have nothing in common, so each is given alone.
+
 ## Self-describing classes
 ```Python
 @dataclasses.dataclass
@@ -211,7 +240,7 @@ table.flatten("address")                   # flatten after the fact (a header, a
 ╠══════╪══════════════╪═══════════════════╣
 ║ 1001 │ name ║ Ann   │ sku │ qty │ price ║
 ║      │ tier ║ gold  │ ────┼─────┼────── ║
-║      │              │ W-1 │ 2   │ 9.5   ║
+║      │              │ W-1 │ 2   │   9.5 ║
 ║      │              │ S-9 │ 1   │ 120.0 ║
 ╟──────┼──────────────┼───────────────────╢
 ║ 1002 │ name ║ Bo    │ sku │ qty │ price ║
@@ -328,7 +357,7 @@ columns in advance; `--all` reads everything before drawing.
 **Output.** `-c a,b,c` chooses and orders columns. `-g fancy|alternating|sparse|inner` chooses the grid. `-w N`
 limits the width; writing to a terminal, the terminal's width is the default. `--max-col-width N` and
 `--wrap wrap|truncate|truncate-middle|truncate-front` control long values. `--transpose` draws one column per
-record. `--hide-header` leaves the header out. Columns whose values all look like numbers are right-aligned;
+record. `--hide-header` leaves the header out. Columns whose values all look like numbers are right-aligned with their decimal points lined up;
 values are never changed. `--color auto|always|never`.
 
 **Common tools.** What worked when tried against real output on Linux:

@@ -3,7 +3,7 @@
 ┃ name ┃ balance ┃ address                           ┃
 ┡━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
 │ Ann  │ 1234567 │ Address(city='Oslo', zip='0150')  │
-│ Bo   │ -42     │ Address(city='Rome', zip='00100') │
+│ Bo   │     -42 │ Address(city='Rome', zip='00100') │
 └──────┴─────────┴───────────────────────────────────┘
 
 --- formatters, right alignment, a nested table, a red row; box=rich.box.ROUNDED; color=True keeps colours

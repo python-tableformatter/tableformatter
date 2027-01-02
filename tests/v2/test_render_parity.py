@@ -23,7 +23,9 @@ def int2word(num):
 
 
 def render(rows, columns=None, grid=GRID):
-    return tfmt.ingest(rows, columns=columns).render(BuiltinRenderer(grid=grid))
+    table = tfmt.ingest(rows, columns=columns)
+    table.default_formatters = False  # these pin what 0.1.x drew: str() of every value, numbers not aligned
+    return table.render(BuiltinRenderer(grid=grid))
 
 
 def test_basic_table():

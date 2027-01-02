@@ -119,7 +119,7 @@ def _ingest(data: Any, columns: Sequence[str | Column] | None, options: IngestOp
         for row, key in zip(rows, extracted.keys, strict=True):
             row.cells[key_column] = Cell(key)
     return Table(columns=table_columns, rows=rows, row_header=row_header and extracted.keys is not None,
-                 sample=options.sample, options=options)
+                 sample=options.sample, options=options, fields_in_rows=extracted.fields)
 
 
 def build_rows(items: Sequence[Any], columns: Sequence[Column], options: IngestOptions) -> list[Row]:

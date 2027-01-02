@@ -1,0 +1,109 @@
+"""Formatters that look at their whole column first (for_column), and AlignDecimal built on that."""
+import decimal
+import io
+
+import pytest
+
+import tableformatter as tfmt
+from tableformatter import cli
+
+FANCY = tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette="none")
+
+
+def body(table_or_text):
+    """The cell texts, padding included, of the data rows of a fancy-grid table."""
+    text = table_or_text if isinstance(table_or_text, str) else table_or_text.render(FANCY)
+    lines = [line for line in text.splitlines() if line.startswith("║")]
+    return [[cell[1:-1] for cell in line.strip("║").split("│")] for line in lines[1:]]
+
+
+class Share(tfmt.ColumnFormatter):
+    """Each value as a share of its column's total."""
+
+    calls = 0
+
+    def for_column(self, values):
+        type(self).calls += 1
+        total = sum(values)
+        return lambda value: f"{value / total:.0%}"
+
+
+def test_a_column_formatter_sees_its_column_once_before_formatting():
+    Share.calls = 0
+    table = tfmt.ingest([(1, "a"), (1, "b"), (2, "c")], [tfmt.Column("n", formatter=Share()), "s"])
+    assert [row[0].strip() for row in body(table)] == ["25%", "25%", "50%"] and Share.calls == 1
+
+
+def test_a_type_formatter_is_bound_to_each_column_separately():
+    table = tfmt.ingest([(1, 10), (3, 10)], ["a", "b"])
+    table.formatters[int] = Share()
+    assert [[cell.strip() for cell in row] for row in body(table)] == [["25%", "50%"], ["75%", "50%"]]
+
+
+def test_a_column_formatter_called_with_one_value_works_alone():
+    assert Share()(5) == "100%" and tfmt.AlignDecimal()(1.5) == "1.5"
+
+
+def test_align_decimal_lines_up_the_points_without_changing_digits():
+    column = tfmt.Column("n", formatter=tfmt.AlignDecimal())
+    rows = [(12.5,), (3.25,), (1000,), (None,), (-0.125,), (decimal.Decimal("7.10"),)]
+    assert [row[0] for row in body(tfmt.ingest(rows, [column]))] == [
+        "  12.5  ", "   3.25 ", "1000    ", "        ", "  -0.125", "   7.10 "]
+
+
+def test_align_decimal_handles_text_separators_percent_and_odd_numbers():
+    column = tfmt.Column("n", formatter=tfmt.AlignDecimal())
+    rows = [("1,234.5",), ("40%",), (1e-07,), (float("nan"),), ("n/a",), (True,)]
+    assert [row[0] for row in body(tfmt.ingest(rows, [column]))] == [
+        "1,234.5", "   40% ", "  1e-07", "    nan", "n/a    ", "True   "]
+
+
+def test_whole_numbers_come_out_right_justified():
+    assert [row[0] for row in body(tfmt.ingest([{"count": 5}, {"count": 12345}]))] == ["    5", "12345"]
+
+
+def test_guessed_tables_align_numbers_by_default_and_mixed_ints_and_floats_together():
+    table = tfmt.ingest([{"name": "a", "price": 12.5}, {"name": "bb", "price": 3}, {"name": "c", "price": 0.125}])
+    assert body(table) == [["a   ", "12.5  "], ["bb  ", " 3    "], ["c   ", " 0.125"]]
+
+
+def test_opting_out_per_column_and_per_table():
+    rows = [{"price": 12.5}, {"price": 3}]
+    assert [row[0] for row in body(tfmt.ingest(rows, [tfmt.Column("price", formatter=str)]))] == ["12.5 ", "3    "]
+    table = tfmt.ingest(rows)
+    table.default_formatters = False
+    assert [row[0] for row in body(table)] == ["12.5 ", "3    "]
+
+
+def test_tables_drawn_for_0_1_x_style_calls_are_not_aligned():
+    text = tfmt.generate_table([(12.5,), (3,)], ["price"], grid_style=tfmt.FancyGrid())
+    assert [row[0] for row in body(text)] == ["12.5 ", "3    "]
+
+
+def test_fields_are_not_lined_up_in_a_transposed_table_or_a_single_object():
+    table = tfmt.ingest([{"age": 31, "height": 1.85}]).transpose()
+    lines = [line for line in table.render(FANCY).splitlines() if line.startswith("║")]
+    assert lines == ["║    age ║ 31   ║", "║ height ║ 1.85 ║"]
+    lines = [line for line in tfmt.ingest({"age": 31, "height": 1.85}).render(FANCY).splitlines() if line.startswith("║")]
+    assert lines == ["║ age    ║ 31   ║", "║ height ║ 1.85 ║"]
+
+
+def test_sampled_and_streamed_rows_use_what_the_sample_showed():
+    rows = [{"n": 1.5}, {"n": 22.25}, {"n": 333.125}]
+    table = tfmt.ingest(rows, sample=2)
+    assert [row[0].rstrip() for row in body(table)][:2] == [" 1.5", "22.25"]
+    text = "".join(tfmt.stream(iter(rows), sample=2, grid_style=tfmt.FancyGrid(), palette="none"))
+    assert [row[0].rstrip() for row in body(text)][:2] == [" 1.5", "22.25"]
+
+
+def test_the_rich_renderer_aligns_too():
+    pytest.importorskip("rich")
+    text = tfmt.ingest([{"n": 12.5}, {"n": 3.25}]).render(tfmt.RichRenderer())
+    assert "12.5 " in text and " 3.25" in text
+
+
+def test_the_command_aligns_decimals_and_keeps_numbers_flush_right():
+    out = io.StringIO()
+    cli.main(["-g", "fancy"], stdin=io.BytesIO(b"name,price\na,12.5\nbb,3.25\nc,1000\n"), stdout=out, stderr=io.StringIO())
+    assert [line for line in out.getvalue().splitlines() if line.startswith("║")] == [
+        "║ name │   price ║", "║ a    │   12.5  ║", "║ bb   │    3.25 ║", "║ c    │ 1000    ║"]

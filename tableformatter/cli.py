@@ -455,7 +455,8 @@ def _columns(shown: list[str], rows: list[list[Any]], spare: int, limit: int | N
         room = max(widths) + spare // len(shown) if spare > 0 and None not in widths else None  # type: ignore[type-var]
         if room and limit:
             room = min(room, limit)
-        columns.append(tfmt.Column(name, cell_halign=right, header_halign=right, min_width=room))
+        columns.append(tfmt.Column(name, cell_halign=right, header_halign=right, min_width=room,
+                                   formatter=tfmt.AlignDecimal() if right else None))
     return columns
 
 

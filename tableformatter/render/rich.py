@@ -72,6 +72,7 @@ def to_rich(table: Table, *, box: rich.box.Box | None = None, **options: Any) ->
         )
 
     resolver = Resolver(table)
+    resolver.prepare(table.rows)
     maps = (table.formatters,) if table.formatters else ()
     merges: dict[tuple, list[Style]] = {}
     for row in table.rows:

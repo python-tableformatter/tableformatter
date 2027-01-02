@@ -20,6 +20,8 @@ class Extracted:
     """One key per item, shown as a first column (the keys of a dict of rows)."""
     row_header: bool = False
     """Draw the first column as a header column."""
+    fields: bool = False
+    """The items are the fields of one thing, not records: see Table.fields_in_rows."""
 
 
 class ContainerHandler(Protocol):
@@ -64,7 +66,8 @@ class MappingHandler:
             return Extracted(list(zip(*values, strict=True)), columns)
         # None says nothing either way: {"a": {...}, "b": None} is still a row per key.
         if any(value is not None and is_scalar(value) for value in values) or all(value is None for value in values):
-            return Extracted(values, [Column(None, accessor=ItemAccessor())], keys=list(data), row_header=True)
+            return Extracted(values, [Column(None, accessor=ItemAccessor())], keys=list(data), row_header=True,
+                             fields=True)
         return Extracted([{} if value is None else value for value in values], keys=list(data), row_header=True)
 
 

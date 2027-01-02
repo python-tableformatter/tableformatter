@@ -323,7 +323,7 @@ def test_color_option():
 def test_numeric_columns_are_right_aligned_and_untouched():
     out = run([], "name,n,mixed\na,1,5\nbb,\nccc,\"1,234.50\",x\n")[1]
     assert out.splitlines()[1] == "║ name │        n │ mixed ║"
-    assert out.splitlines()[3:8:2] == ["║ a    │        1 │ 5     ║", "║ bb   │          │       ║",
+    assert out.splitlines()[3:8:2] == ["║ a    │     1    │ 5     ║", "║ bb   │          │       ║",
                                        "║ ccc  │ 1,234.50 │ x     ║"]
     assert run([], '{"n": 1.50}\n{"n": -2e3}\n')[1].splitlines()[3:6:2] == ["║ 1.50 ║", "║ -2e3 ║"]
 

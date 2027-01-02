@@ -23,6 +23,8 @@ The documentation and examples now import the package as `tfmt` (`import tablefo
     * Fit a table to a width: `Table.max_table_width`, `BuiltinRenderer(width=N)` or `width="terminal"`
     * `sample=N` measures only the first N rows of a large table
     * `tfmt.stream()` draws rows as they arrive
+    * Formatters may look at their whole column first: give one a `for_column(values)` method, or subclass
+      `tfmt.ColumnFormatter`. `tfmt.AlignDecimal()` is built on it and lines numbers up on the decimal point
     * A `tfmt` command (also `python -m tableformatter`) draws JSONL, JSON, CSV, TSV or aligned text from a file
       or standard input, including live streams
     * Optional Rich renderer: `pip install tableformatter[rich]`, then `tfmt.RichRenderer()` or `tfmt.to_rich()`
@@ -50,6 +52,8 @@ The documentation and examples now import the package as `tfmt` (`import tablefo
       or its text, as values)
     * A numpy array of three or more dimensions has a row per first index and an array in each cell
     * A pandas DataFrame keeps each column's own type (0.1.x showed the integers of a mixed frame as `1.0`)
+    * Numbers (int, float, `Decimal`) in a column line up on the decimal point in guessed tables and in
+      `tfmt.ingest()`; whole numbers are right-justified. `table.default_formatters = False` turns it off
     * An Enum value shows its name (`RED`, not `Color.RED`) in guessed tables and in `tfmt.ingest()`. Calls to
       `generate_table()` that give columns still show `Color.RED`
     * A list of pandas Series (rows of `DataFrame.iterrows()`) is read by index label; a Series on its own is

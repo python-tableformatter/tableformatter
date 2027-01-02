@@ -165,7 +165,8 @@ digits they had in the input (`1e3` stays `1e3`), and `null` as an empty cell. N
 to the library.
 
 Numbers: a column whose values in the first batch all look like numbers (JSON numbers, or text such as `42`,
-`-1.5`, `1e3`, `1,234`; empty cells ignored) is right-aligned. Values are never converted or reformatted.
+`-1.5`, `1e3`, `1,234`; empty cells ignored) is right-aligned, with its decimal points lined up
+(`tfmt.AlignDecimal`). Values are never converted or reformatted.
 
 With `json` format, `--flatten`, `-c` and right-alignment apply when the document is an array of objects; for
 any other shape the library's guess is drawn as it stands; `-c` selects the fields of an object, and is passed

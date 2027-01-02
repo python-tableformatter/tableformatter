@@ -89,7 +89,9 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
     else:
         rows = table.rows
         column_styles = [table.resolve_style(i) for i in range(column_count)]
-        resolve = Resolver(table).resolve
+        resolver = Resolver(table)
+        resolver.prepare(rows[:table.sample] if table.sample else rows)
+        resolve = resolver.resolve
     max_widths = [style.max_width or 0 for style in column_styles]
 
     raw_cells = []
