@@ -25,6 +25,8 @@ import threading
 from collections.abc import Iterator
 from typing import Any, NoReturn
 
+from wcwidth import wcwidth
+
 import tableformatter as tfmt
 
 from .render.builtin.text import display_width
@@ -294,15 +296,27 @@ def _aligned(feed: _Feed, args: argparse.Namespace, state: _State, batch: list[s
         yield _cut(text, starts) if text else None
 
 
-def _plain(line: str) -> str:
-    return line.rstrip("\r\n").expandtabs().rstrip()
+def _plain(line: str) -> list[str]:
+    """The line as one string per display column, so that positions line up as they do on screen: a wide
+    character is followed by an empty string, and a combining character joins the one before it."""
+    text = line.rstrip("\r\n").expandtabs().rstrip()
+    if text.isascii():
+        return list(text)
+    cells: list[str] = []
+    for char in text:
+        width = wcwidth(char)
+        if width <= 0 and cells:
+            cells[-1 if cells[-1] else -2] += char
+        else:
+            cells.extend([char, ""] if width == 2 else [char])
+    return cells
 
 
-def _column_starts(lines: list[str], header: bool) -> list[tuple[int, int]]:
+def _column_starts(lines: list[list[str]], header: bool) -> list[tuple[int, int]]:
     """Where each column of aligned text begins and ends: the columns lie between the gaps that are blank in the
     header and in most other lines. Under a header, a minority of lines may overrun a gap, as long numbers do
     in `ps aux`; _cut gives each such value to the column it belongs to. Without a header every line must agree."""
-    def blank(line: str, position: int) -> bool:
+    def blank(line: list[str], position: int) -> bool:
         return position >= len(line) or line[position] == " "
 
     head, rows = (lines[0], lines[1:]) if header and lines else (None, lines)
@@ -327,19 +341,19 @@ def _column_starts(lines: list[str], header: bool) -> list[tuple[int, int]]:
     return spans
 
 
-def _cut(line: str, spans: list[tuple[int, int]]) -> list[str]:
+def _cut(line: list[str], spans: list[tuple[int, int]]) -> list[str]:
     pieces, begin = [], 0
     for (_, left_end), (start, _) in itertools.pairwise(spans):
         cut = max(start, begin)
         if 0 < cut < len(line) and line[cut - 1] != " " and line[cut] != " ":
             # A value runs across the boundary. One that began in the left column overran it to the right; one
             # that began in the gap is a right-aligned value too long for its own column.
-            word_start = line.rfind(" ", 0, cut) + 1
-            word_end = line.find(" ", cut)
-            cut = (len(line) if word_end < 0 else word_end) if word_start < left_end else max(word_start, begin)
-        pieces.append(line[begin:cut].strip())
+            word_start = next((at + 1 for at in range(cut - 1, -1, -1) if line[at] == " "), 0)
+            word_end = line.index(" ", cut) if " " in line[cut:] else len(line)
+            cut = word_end if word_start < left_end else max(word_start, begin)
+        pieces.append("".join(line[begin:cut]).strip())
         begin = cut
-    pieces.append(line[begin:].strip())
+    pieces.append("".join(line[begin:]).strip())
     return pieces
 
 

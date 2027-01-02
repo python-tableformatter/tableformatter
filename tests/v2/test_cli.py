@@ -620,3 +620,11 @@ def test_a_bracketed_log_line_is_not_taken_for_a_json_document():
 
 def test_concatenated_json_documents_are_records():
     assert cells(run([], '{\n  "a": 1\n}\n{\n  "a": 2\n}\n')[1]) == [["a"], ["1"], ["2"]]
+
+
+def test_aligned_text_is_cut_by_display_column_not_character_count():
+    text = "NAME      STATUS   AGE\n日本語テ  Running  5d\ncafe\u0301      Pending  2h\n"
+    assert cells(run([], text)[1]) == [["NAME", "STATUS", "AGE"], ["日本語テ", "Running", "5d"],
+                                       ["cafe\u0301", "Pending", "2h"]]
+    later = cells(run(["--sample", "1", "-f", "columns"], "NAME      STATE\nab        up\n日本語テスト  down\n")[1])[2:]
+    assert "".join(row[0] for row in later) == "日本語テスト" and "".join(row[1] for row in later) == "down"
