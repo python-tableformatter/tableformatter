@@ -131,6 +131,13 @@ def test_flatten():
     assert cells(out)[:2] == [["id", "addr.city", "addr.geo.lat", "tags"], ["1", "Oslo", "59.9", "[1, 2]"]]
 
 
+def test_flatten_leaves_no_column_for_an_object_that_is_null_in_some_records():
+    out = run(["--flatten"], '{"id": 1, "req": {"ms": 5}}\n{"id": 2, "req": null}\n{"id": 3, "req": "text"}\n')[1]
+    assert cells(out) == [["id", "req.ms", "req"], ["1", "5", ""], ["2", "", ""], ["3", "", "text"]]
+    out = run(["--flatten"], '{"id": 1, "req": {"ms": 5}}\n{"id": 2, "req": null}\n')[1]
+    assert cells(out) == [["id", "req.ms"], ["1", "5"], ["2", ""]]
+
+
 def test_nested_draws_a_table_in_the_cell_and_deeper_values_as_json():
     data = '{"id": 1, "addr": {"city": "Oslo", "geo": {"lat": 59.9}}}\n{"id": 2, "addr": {"city": "Rome"}}\n'
     one = run(["--nested"], data)[1]
@@ -436,6 +443,7 @@ def test_a_field_first_seen_after_the_batch_is_reported():
     assert status == 0 and cells(out) == [["a"], ["1"], ["2"], ["3"]]
     assert err == "tfmt: 2 rows had fields that are not shown: zz, y (name columns with -c, or raise --sample)\n"
     assert run(["--sample", "1", "-c", "a"], '{"a": 1}\n{"a": 2, "zz": 5}\n')[2] == ""
+    assert run(["--sample", "1"], '{"a": 1}\n{"a": 2, "zz": null}\n')[2] == ""  # null: nothing is lost
 
 
 def test_an_interrupt_closes_the_table():

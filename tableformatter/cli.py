@@ -365,7 +365,7 @@ class _Rows:
     def row(self, record: Any, late: bool = False) -> list[Any]:
         if isinstance(record, dict):
             values = [record.get(name, "") for name in self._shown]
-            extra = [key for key in record if key not in self._names] if late else []
+            extra = [key for key in record if key not in self._names and record[key] != ""] if late else []
         else:
             values = [record[at] if at is not None and at < len(record) else "" for at in self._positions]
             extra = [str(position) for position in range(len(self._names) + 1, len(record) + 1)] if late else []
@@ -416,6 +416,10 @@ def _draw(args: argparse.Namespace, lines: _Lines, batch: list[str], out: _Outpu
     elif args.detected and lines.ended and len(first) == 1 and isinstance(first[0], dict) and not state.problem:
         return _draw_document(args, first[0], out)  # one object and nothing else: a document, not a one-row table
     names = _names(first, header)
+    if args.flatten and header is None:
+        # An object that is null in some records would leave an empty column beside its parent.child columns.
+        names = [name for name in names if not (any(other.startswith(name + ".") for other in names)
+                                                and all(record.get(name, "") == "" for record in first))]
     shown = args.columns or names
     if header is not None and not args.no_header and (unknown := [name for name in shown if name not in names]):
         raise _Problem(f"no column named {', '.join(unknown)}: the columns are {', '.join(names)}", status=2)

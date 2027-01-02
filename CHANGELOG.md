@@ -23,6 +23,8 @@ The documentation and examples now import the package as `tfmt` (`import tablefo
     * Fit a table to a width: `Table.max_table_width`, `BuiltinRenderer(width=N)` or `width="terminal"`
     * `sample=N` measures only the first N rows of a large table
     * `tfmt.stream()` draws rows as they arrive
+    * A `tfmt` command (also `python -m tableformatter`) draws JSONL, JSON, CSV, TSV or aligned text from a file
+      or standard input, including live streams
     * Optional Rich renderer: `pip install tableformatter[rich]`, then `tfmt.RichRenderer()` or `tfmt.to_rich()`
     * `tfmt.InnerGrid`; `tfmt.Palette` and `BuiltinRenderer(palette=...)` for colours without global state
     * Your own guessing rules: `tfmt.register_handler()`, `tfmt.register_inspector()`
@@ -53,6 +55,8 @@ The documentation and examples now import the package as `tfmt` (`import tablefo
     * A list of pandas Series (rows of `DataFrame.iterrows()`) is read by index label; a Series on its own is
       drawn as label/value rows
     * A `tfmt.Row` with options is no longer counted as having one extra column
+    * Truncated text is cut by display width, so wide (East Asian) characters no longer overflow a truncated
+      column
     * `tfmt.Row('abc')` holds one value, `'abc'`
     * Empty data draws nothing (an empty string)
 * Changed on purpose: other

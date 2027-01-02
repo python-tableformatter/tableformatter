@@ -35,6 +35,7 @@ print(tfmt.generate_table(people, grid_style=tfmt.FancyGrid()))
   sample of a large table. Stream rows as they arrive.
 - **A table model.** `tfmt.ingest()` returns a `Table` of columns, rows and cells that you can inspect and change
   before drawing.
+- **A command.** `tfmt` draws JSONL, JSON, CSV, TSV or aligned text from a file or a pipe.
 - **Renderers.** The built-in text renderer, or [Rich](https://github.com/Textualize/rich) as an optional extra.
 - Wide (East Asian) characters, emoji and text that already contains colour codes are measured correctly.
 - Code written for tableformatter 0.1.x keeps working. See [what changed](#upgrading-from-01x).
@@ -65,6 +66,7 @@ The [examples](examples) directory has one runnable program per topic, and what 
 | `10_rich_renderer.py` | drawing with Rich |
 | `11_legacy_0_1_x_api.py` | the 0.1.x API, still supported |
 | `12_edge_cases.py` | empty, ragged, mixed, misbehaving and self-referencing input |
+| `13_command_line.py` | the `tfmt` command |
 
 ## What it guesses
 With no `columns` argument:
@@ -267,6 +269,48 @@ equivalent of the built-in grid classes (use its `box`), the wrap indent prefix,
 `sample`, or padding per column (the largest is used for all). `RichRenderer(width=N)` limits the width, as
 does the table's `max_table_width`; with neither, the table is as wide as its content. A table from `to_rich()`
 is as wide as your Console allows. `import tableformatter` never imports Rich.
+
+## Command line
+Installing the package adds a `tfmt` command (also `python -m tableformatter`). It reads a file or standard
+input and draws a table:
+```
+tfmt data.csv
+tail -f app.jsonl | tfmt --flatten
+kubectl get pods | tfmt
+curl -s https://example.org/items.json | tfmt -c id,name,price
+```
+It is a convenience for looking at data, not a data tool: to filter, sort or compute, use `jq`, Miller or
+similar first and pipe the result in.
+
+**Input.** The format is guessed from the first line; `-f` names it.
+
+| Format | Input |
+|---|---|
+| `jsonl` | one JSON value per line. Columns are the union of the keys |
+| `json` | one whole JSON document of any shape the library can guess; a single object is drawn as fields and values |
+| `csv`, `tsv` | delimited text; `-d ';'` sets another delimiter |
+| `columns` | aligned text such as `ps`, `df` or `kubectl` print: cut at the blank gaps that run down every line |
+| `words` | each line split on spaces (never guessed: ask with `-f words`) |
+
+The first line of delimited and aligned text names the columns unless `--no-header` is given. JSON values are
+shown as JSON spells them (`true`, `1e3`, an empty cell for `null`). Nested values print as JSON text;
+`--flatten` turns nested objects into `parent.child` columns, and `--nested` or `--depth N` draws them as
+tables inside their cells.
+
+**Files and live streams.** `tfmt` reads rows until it has 1000 (`--sample N`), or input ends, or input goes
+quiet for a moment. It draws those, then draws each later row as it arrives, at the same widths. So a file is
+measured whole and `tail -f` shows rows at once, with no mode to choose. Columns are fixed by that first batch:
+a field first seen later is not drawn, and a note on standard error says so when input ends. `-c` names the
+columns in advance; `--all` reads everything before drawing.
+
+**Output.** `-c a,b,c` chooses and orders columns. `-g fancy|alternating|sparse|inner` chooses the grid. `-w N`
+limits the width; writing to a terminal, the terminal's width is the default. `--max-col-width N` and
+`--wrap wrap|truncate|truncate-middle|truncate-front` control long values. `--transpose` draws one column per
+record. `--hide-header` leaves the header out. Columns whose values all look like numbers are right-aligned;
+values are never changed. `--color auto|always|never`.
+
+A line that cannot be read ends the run with status 1, after the rows before it are drawn; `--skip-invalid`
+ignores such lines and reports how many. `tfmt --help` lists every option.
 
 ## Upgrading from 0.1.x
 The 0.1.x API is unchanged: `generate_table()`, `Column`, `(name, options)` tuples with `COL_OPT_*` keys, `Row`,
