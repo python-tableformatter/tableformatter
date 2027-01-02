@@ -1,0 +1,48 @@
+name: Release
+
+# Pushing a version tag (1.0.0, 1.0.0rc1, ...) builds the package and publishes it to PyPI.
+# No token is stored: PyPI trusts this workflow (PyPI project settings -> Publishing -> GitHub publisher,
+# with workflow "release.yml" and environment "pypi").
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+*"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # hatch-vcs takes the version from the tag
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python 3.12
+      - run: uv run ruff check
+      - run: uv run mypy
+      - run: uv run pytest
+      - run: uv build
+      - name: The built version must be the tag
+        run: ls dist && test -f "dist/tableformatter-${GITHUB_REF_NAME}.tar.gz"
+      - name: The built wheel must install and run on its own
+        run: |
+          uv venv /tmp/check
+          uv pip install --python /tmp/check dist/*.whl
+          echo '[{"a": 1, "b": 2.5}]' | /tmp/check/bin/tfmt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # lets PyPI verify that this workflow is the publisher
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v6
+      - run: uv publish
