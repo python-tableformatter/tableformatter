@@ -71,3 +71,12 @@ def test_an_escape_code_colour_is_reset_even_when_the_palette_has_no_reset():
     assert "│ <plain marker>y ║" in out   # text that is not an escape sequence has nothing to reset
     out = table.render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette=tfmt.Palette(reset="<R>")))
     assert "│ \x1b[31mx <R>║" in out
+
+
+@pytest.mark.parametrize("grid", [tfmt.FancyGrid, tfmt.AlternatingRowGrid, tfmt.SparseGrid, tfmt.InnerGrid])
+@pytest.mark.parametrize("transpose", [False, True])
+def test_no_escape_codes_when_colours_are_off(grid, transpose):
+    """Issue #41: with colours disabled nothing in the output is an escape sequence, whatever the grid."""
+    rows = [("a", 1), ("b", 2), ("c", 3), ("d", 4)]
+    renderer = tfmt.BuiltinRenderer(grid=grid(), palette="none")
+    assert "\x1b" not in tfmt.generate_table(rows, ["name", "n"], transpose=transpose, renderer=renderer)

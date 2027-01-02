@@ -256,9 +256,12 @@ tfmt.ingest(rows, sample=100)                              # measure the first 1
 for chunk in tfmt.stream(row_source, sample=20):           # draw rows as they arrive
     sys.stdout.write(chunk)
 ```
-Known limits when columns get very narrow: the truncating wrap modes count characters, so wide (East Asian)
-text can overrun a narrowed column; text containing colour codes is wrapped without regard to them; and a table
-nested in a cell is never narrowed, so its column keeps the nested table's width.
+Text containing colour codes wraps by its visible width, and each wrapped line keeps its colour. One limit when
+columns get very narrow: a table nested in a cell is never narrowed, so its column keeps the nested table's
+width.
+
+`sample` and `tfmt.stream()` are about memory and about seeing the first rows sooner; most of the time goes into
+formatting and drawing each row, so sampling makes a large table only a little faster to draw in full.
 
 `tfmt.stream()` reads the first `sample` rows to settle the columns and widths, draws them, then draws each later
 row at once. A later value that is wider wraps or is truncated; a key first seen after the sample is not a
