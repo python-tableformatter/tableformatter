@@ -32,6 +32,8 @@ class Layout:
     """What worked out each cell's text; later batches of a stream use it again."""
     text_is_plain: bool = False
     """No formatter is registered for str, so text cells need no resolving; for later batches too."""
+    padded: tuple[bool, ...] = ()
+    """Per column: its values come from a formatter made for the column (Resolver.pads), which may pad them."""
 
 
 @dataclass
@@ -42,6 +44,7 @@ class Batch:
     column_styles: list[Style]
     resolve: Callable[[Column, Cell], str | Table]
     text_is_plain: bool = False
+    padded: tuple[bool, ...] = ()
 
 
 def fit_widths(widths: list[int], minimums: list[int], available: int) -> list[int]:
@@ -90,12 +93,14 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
     column_count = len(table.columns)
     if batch is not None:
         rows, column_styles, resolve, text_is_plain = batch.rows, batch.column_styles, batch.resolve, batch.text_is_plain
+        padded = batch.padded or (False,) * column_count
     else:
         rows = table.rows
         column_styles = [table.resolve_style(i) for i in range(column_count)]
         resolver = Resolver(table)
         resolver.prepare(rows[:table.sample] if table.sample else rows)
         resolve, text_is_plain = resolver.resolve, resolver.text_is_plain
+        padded = tuple(map(resolver.pads, table.columns))
     max_widths = [style.max_width or 0 for style in column_styles]
 
     raw_cells: list[list[list[str] | str]] = []
@@ -242,6 +247,9 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
                 wrapped_row.append(entry)  # no maximum width (or a drawn table): nothing to wrap or measure again
                 height = max(height, len(entry))
                 continue
+            if padded[i]:
+                # Too narrow for what the column's formatter lined up: drop its padding before cutting the value.
+                entry = [line.strip() if display_width(line) > line_max else line for line in entry]
             wrapped = []
             for line in entry:
                 wrapped.extend(_fit_line(line, line_max, style.wrap_mode, style.wrap_prefix or ''))
@@ -252,7 +260,8 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
 
     return Layout(widths=widths, paddings=[style.padding or 0 for style in column_styles], header=header,
                   header_height=header_height, cells=cells, row_heights=row_heights,
-                  column_styles=column_styles, cell_styles=cell_styles, resolve=resolve, text_is_plain=text_is_plain)
+                  column_styles=column_styles, cell_styles=cell_styles, resolve=resolve, text_is_plain=text_is_plain,
+                  padded=padded)
 
 
 def _same_limits(style: Style, column_style: Style) -> bool:

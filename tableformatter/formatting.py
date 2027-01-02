@@ -233,6 +233,11 @@ class Resolver:
         """True when no formatter is registered for str: text is drawn as it is."""
         return self._for_str is None
 
+    def pads(self, column: Column) -> bool:
+        """True when a formatter made for this column alone formats it (after prepare()). Such a formatter may
+        pad its values to line them up, so where the column is too narrow the padding is what must give way."""
+        return column in self._bound
+
     def prepare(self, rows: Sequence[Any]) -> None:
         """Give every formatter that has `for_column` the values it is about to format in each column."""
         table = self.table
@@ -292,7 +297,14 @@ class Resolver:
             return formatter(value)
         kind = type(value)
         if kind is str:
-            return value if self._for_str is None else self._for_str(value)
+            formatter = self._for_str
+            if formatter is None:
+                return value
+            if self._bound:
+                bound = self._bound.get(column)
+                if bound is not None:
+                    return bound.get(id(formatter), formatter)(value)
+            return formatter(value)
         formatter = self._by_type.get(kind, _UNSET)
         if formatter is _UNSET:
             formatter = self._by_type[kind] = find_formatter(kind, self._maps, self.table.default_formatters)

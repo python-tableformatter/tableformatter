@@ -28,7 +28,7 @@ from typing import Any, Literal
 
 from ..formatting import Resolver, find_formatter
 from ..model import MISSING, ColumnAlignment, Style, Table, WrapMode, row_cell_styles
-from .builtin.text import translate_tabs
+from .builtin.text import display_width, translate_tabs
 
 try:
     import rich.box
@@ -95,6 +95,8 @@ def _cell(resolver: Resolver, maps: tuple, column: Any, cell: Any, style: Style,
     shown = resolver.resolve(column, cell)
     if isinstance(shown, Table):
         return to_rich(shown, box=rich.box.SIMPLE_HEAD, show_edge=False)
+    if style.max_width and resolver.pads(column) and display_width(shown) > style.max_width:
+        shown = shown.strip()  # too narrow for what the column's formatter lined up: its padding gives way
     text = rich.text.Text.from_ansi((style.text_color or "") + translate_tabs(shown))  # Rich breaks lines at tabs
     if style.cell_halign is not column_style.cell_halign:
         text.justify = _JUSTIFY.get(style.cell_halign, "left")

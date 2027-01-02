@@ -156,7 +156,7 @@ class IndexAccessor:
         if kind is tuple or kind is list:  # nearly every row read by position
             try:
                 return item[self.index]
-            except IndexError:
+            except (IndexError, TypeError):  # past the end; or a key, which a list does not have
                 return MISSING
         if isinstance(item, Mapping):
             return MISSING  # positions are not mapping keys

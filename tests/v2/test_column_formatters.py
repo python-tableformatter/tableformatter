@@ -107,3 +107,46 @@ def test_the_command_aligns_decimals_and_keeps_numbers_flush_right():
     cli.main(["-g", "fancy"], stdin=io.BytesIO(b"name,price\na,12.5\nbb,3.25\nc,1000\n"), stdout=out, stderr=io.StringIO())
     assert [line for line in out.getvalue().splitlines() if line.startswith("║")] == [
         "║ name │   price ║", "║ a    │   12.5  ║", "║ bb   │    3.25 ║", "║ c    │ 1000    ║"]
+
+
+def _narrow(mode):
+    table = tfmt.ingest([{"n": 1}, {"n": 22}, {"n": 123456789.25}])
+    table.columns[0].style.max_width = 6
+    table.columns[0].style.wrap_mode = mode
+    return table
+
+
+@pytest.mark.parametrize("mode, expected", [
+    (tfmt.WrapMode.TRUNCATE_END, ["1", "22", "12345…"]),
+    (tfmt.WrapMode.TRUNCATE_HARD, ["1", "22", "123456"]),
+    (tfmt.WrapMode.TRUNCATE_FRONT, ["1", "22", "…89.25"]),
+    (tfmt.WrapMode.WRAP, ["1", "22", "123456", "789.25"]),
+])
+def test_a_column_too_narrow_for_its_aligned_numbers_keeps_the_digits_not_the_padding(mode, expected):
+    assert [row[0].strip() for row in body(_narrow(mode))] == expected
+
+
+def test_the_rich_renderer_keeps_the_digits_in_a_narrow_column_too():
+    pytest.importorskip("rich")
+    text = _narrow(tfmt.WrapMode.TRUNCATE_END).render(tfmt.RichRenderer())
+    assert "│ 1 " in text.replace("┃", "│") and "22" in text
+
+
+def test_a_column_aware_formatter_for_text_is_bound_to_its_column():
+    class Widest(tfmt.ColumnFormatter):
+        def for_column(self, values):
+            width = max(len(value) for value in values)
+            return lambda value: value.rjust(width, ".")
+
+    table = tfmt.ingest([{"s": "a"}, {"s": "bbbb"}])
+    table.formatters = {str: Widest()}
+    assert [row[0] for row in body(table)] == ["...a", "bbbb"]
+
+
+def test_an_index_accessor_with_a_key_is_blank_for_list_rows():
+    class Record:
+        def __getitem__(self, key):
+            return {"name": "x"}[key]
+
+    table = tfmt.ingest([Record(), ["a", "b"]], [tfmt.Column("Name", accessor=tfmt.IndexAccessor("name"))])
+    assert [row[0].strip() for row in body(table)] == ["x", ""]

@@ -78,7 +78,7 @@ class BuiltinRenderer:
         drawn = len(table.rows)
         assert layout.resolve is not None
         for rows in more_rows:
-            batch = Batch(rows, layout.column_styles, layout.resolve, layout.text_is_plain)
+            batch = Batch(rows, layout.column_styles, layout.resolve, layout.text_is_plain, layout.padded)
             batch_layout = compute_layout(table, False, nested=self._nested, fixed_widths=layout.widths, batch=batch)
             yield _Drawing(grid, batch_layout, table.row_header, palette, first_row=drawn, rules=drawing.rules).rows()
             drawn += len(rows)
