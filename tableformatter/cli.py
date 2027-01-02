@@ -113,11 +113,10 @@ class _Lines:
 class _Feed:
     """The first batch of lines and then the live ones, as one iterator that knows where it is."""
 
-    def __init__(self, batch: list[str], lines: _Lines) -> None:
-        self._batch, self._lines = batch, lines
+    def __init__(self, batch: list[str], lines: _Lines, state: _State) -> None:
+        self._batch, self._lines, self._state = batch, lines, state
         self._next = 0
         self.number = 0  # of the line handed out last, counting from 1
-        self.interrupted = False
 
     @property
     def in_batch(self) -> bool:
@@ -134,7 +133,7 @@ class _Feed:
             try:
                 line = self._lines.get()
             except KeyboardInterrupt:
-                self.interrupted = True
+                self._state.interrupted = True
                 raise StopIteration from None
             if line is _END:
                 raise StopIteration
@@ -148,11 +147,14 @@ def detect(line: str) -> tuple[str, str]:
     if text[:1] in ("{", "["):
         try:
             value = json.loads(text)
-        except ValueError:
-            return "json", ""
-        if isinstance(value, list) and any(isinstance(item, (dict, list)) for item in value):
-            return "json", ""  # a whole document on one line
-        return "jsonl", ""
+        except json.JSONDecodeError as error:
+            if error.pos >= len(text):
+                return "json", ""  # JSON that stops short: a document that goes on over more lines
+            value = _END  # not JSON at all ("[INFO] started"): some kind of text
+        if value is not _END:
+            if isinstance(value, list) and any(isinstance(item, (dict, list)) for item in value):
+                return "json", ""  # a whole document on one line
+            return "jsonl", ""
     if "\t" in text:
         return "tsv", "\t"
     if not re.search(r" {2,}", text):
@@ -162,15 +164,20 @@ def detect(line: str) -> tuple[str, str]:
     return "columns", ""
 
 
-def _first_lines(lines: _Lines, args: argparse.Namespace, quiet: float) -> list[str]:
+def _first_lines(lines: _Lines, args: argparse.Namespace, quiet: float, state: _State) -> list[str]:
     """Read the first batch, and settle args.format (and args.delimiter) from its first line."""
     batch: list[str] = []
     filled = 0  # lines that are not blank
     while True:
         needed = 2 if args.format in HEADED and not args.no_header else 1  # a header alone is not worth drawing
         wait = None if args.all or args.format in (None, "json") or filled < needed else quiet
-        line = lines.get(wait)
+        try:
+            line = lines.get(wait)
+        except KeyboardInterrupt:
+            lines.ended = state.interrupted = True  # draw what has arrived, then stop
+            return batch
         if line is None or line is _END:
+            state.went_quiet = line is None
             return batch
         batch.append(line)
         if line.strip():
@@ -179,6 +186,7 @@ def _first_lines(lines: _Lines, args: argparse.Namespace, quiet: float) -> list[
                 args.format, delimiter = detect(line)
                 args.detected = True
                 args.delimiter = args.delimiter or delimiter
+            needed = 2 if args.format in HEADED and not args.no_header else 1
             if filled >= args.sample + needed - 1 and args.format != "json" and not args.all:
                 return batch
 
@@ -221,7 +229,9 @@ def _cell(value: Any, depth: int) -> Any:
     if isinstance(value, dict):
         return {key: _cell(item, depth - 1) for key, item in value.items()} if depth > 0 else _compact(value)
     if isinstance(value, list):
-        return [_cell(item, depth - 1) for item in value] if depth > 0 else _compact(value)
+        if depth > 0 and value and all(isinstance(item, dict) for item in value):  # records: one table
+            return [{key: _cell(item, depth - 1) for key, item in record.items()} for record in value]
+        return _compact(value)
     return value
 
 
@@ -257,6 +267,7 @@ def _jsonl(feed: _Feed, args: argparse.Namespace, state: _State) -> Iterator[Any
 
 
 def _delimited(feed: _Feed, args: argparse.Namespace, state: _State) -> Iterator[Any]:
+    csv.field_size_limit(2**31 - 1)  # the default refuses fields over 131072 characters
     reader = csv.reader(feed, delimiter=args.delimiter or ("\t" if args.format == "tsv" else ","))
     while True:
         try:
@@ -287,28 +298,45 @@ def _plain(line: str) -> str:
     return line.rstrip("\r\n").expandtabs().rstrip()
 
 
-def _column_starts(lines: list[str], header: bool) -> list[int]:
-    """Where each column of aligned text begins: after every gap that is blank in all of these lines."""
+def _column_starts(lines: list[str], header: bool) -> list[tuple[int, int]]:
+    """Where each column of aligned text begins and ends: the columns lie between the gaps that are blank in the
+    header and in most other lines. Under a header, a minority of lines may overrun a gap, as long numbers do
+    in `ps aux`; _cut gives each such value to the column it belongs to. Without a header every line must agree."""
+    def blank(line: str, position: int) -> bool:
+        return position >= len(line) or line[position] == " "
+
+    head, rows = (lines[0], lines[1:]) if header and lines else (None, lines)
     width = max(map(len, lines), default=0)
-    blank = [all(position >= len(line) or line[position] == " " for line in lines) for position in range(width)]
-    starts = [position for position in range(width) if not blank[position] and (position == 0 or blank[position - 1])]
-    if header and len(lines) > 1:
+    allowed = max(len(rows) - 1, 0) // 2 if head is not None else 0
+    gap = [(head is None or blank(head, position)) and sum(not blank(row, position) for row in rows) <= allowed
+           for position in range(width)]
+    spans = []
+    for position in range(width):
+        if not gap[position] and (position == 0 or gap[position - 1]):
+            spans.append((position, position + 1))
+        elif not gap[position]:
+            spans[-1] = (spans[-1][0], position + 1)
+    if head is not None and rows:
         # A word with nothing beneath it ("on" of "Mounted on") or values with no word above them (the second
         # word of a command) do not make a column: they belong to the column on their left.
-        pieces = [_cut(line, starts) for line in lines]
-        for index in range(len(starts) - 1, 0, -1):
+        pieces = [_cut(line, spans) for line in lines]
+        for index in range(len(spans) - 1, 0, -1):
             if not pieces[0][index] or not any(row[index] for row in pieces[1:]):
-                del starts[index]
-    return starts
+                spans[index - 1:index + 1] = [(spans[index - 1][0], spans[index][1])]
+                pieces = [_cut(line, spans) for line in lines]
+    return spans
 
 
-def _cut(line: str, starts: list[int]) -> list[str]:
+def _cut(line: str, spans: list[tuple[int, int]]) -> list[str]:
     pieces, begin = [], 0
-    for start in starts[1:]:
+    for (_, left_end), (start, _) in itertools.pairwise(spans):
         cut = max(start, begin)
-        if 0 < cut < len(line) and line[cut - 1] != " ":  # a value overran its column: cut after that word
-            space = line.find(" ", cut)
-            cut = len(line) if space < 0 else space
+        if 0 < cut < len(line) and line[cut - 1] != " " and line[cut] != " ":
+            # A value runs across the boundary. One that began in the left column overran it to the right; one
+            # that began in the gap is a right-aligned value too long for its own column.
+            word_start = line.rfind(" ", 0, cut) + 1
+            word_end = line.find(" ", cut)
+            cut = (len(line) if word_end < 0 else word_end) if word_start < left_end else max(word_start, begin)
         pieces.append(line[begin:cut].strip())
         begin = cut
     pieces.append(line[begin:].strip())
@@ -325,6 +353,8 @@ class _State:
         self.unshown_rows = 0
         self.unshown: dict[str, None] = {}  # names of fields that have no column, in the order met
         self.problem: _Problem | None = None
+        self.interrupted = False
+        self.went_quiet = False  # the first batch ended because a live stream paused
 
 
 class _Output:
@@ -358,9 +388,10 @@ def _names(records: list[Any], header: list[str] | None) -> list[str]:
 class _Rows:
     """Turns records into rows of cells under a fixed list of column names."""
 
-    def __init__(self, names: list[str], shown: list[str], depth: int, state: _State, report: bool) -> None:
-        self._names, self._shown, self._depth, self._state, self._report = names, shown, depth, state, report
-        self._positions = [names.index(name) if name in names else None for name in shown]
+    def __init__(self, names: list[str], shown: list[str], depth: int, state: _State, chosen: bool) -> None:
+        self._names, self._shown, self._depth, self._state, self._report = names, shown, depth, state, not chosen
+        # Positions, for records that are lists. Names may repeat in a header, so only a chosen name is looked up.
+        self._positions = [names.index(name) if name in names else None for name in shown] if chosen else [*range(len(shown))]
 
     def row(self, record: Any, late: bool = False) -> list[Any]:
         if isinstance(record, dict):
@@ -368,7 +399,8 @@ class _Rows:
             extra = [key for key in record if key not in self._names and record[key] != ""] if late else []
         else:
             values = [record[at] if at is not None and at < len(record) else "" for at in self._positions]
-            extra = [str(position) for position in range(len(self._names) + 1, len(record) + 1)] if late else []
+            extra = [str(position) for position in range(len(self._names) + 1, len(record) + 1)
+                     if record[position - 1] != ""] if late else []
         if extra and self._report:
             self._state.unshown_rows += 1
             self._state.unshown.update(dict.fromkeys(extra))
@@ -379,7 +411,7 @@ def _measured(text: Any) -> int | None:
     return max(map(display_width, str(text).split("\n"))) if isinstance(text, str) else None
 
 
-def _columns(shown: list[str], rows: list[list[Any]], spare: int) -> list[tfmt.Column]:
+def _columns(shown: list[str], rows: list[list[Any]], spare: int, limit: int | None = None) -> list[tfmt.Column]:
     """Columns for these names; numeric-looking ones right-aligned; `spare` characters shared out as room."""
     columns = []
     for index, name in enumerate(shown):
@@ -387,33 +419,38 @@ def _columns(shown: list[str], rows: list[list[Any]], spare: int) -> list[tfmt.C
         right = tfmt.ColumnAlignment.AlignRight if values and all(map(_is_number, values)) else None
         widths = [_measured(value) for value in [name, *values]]
         room = max(widths) + spare // len(shown) if spare > 0 and None not in widths else None  # type: ignore[type-var]
+        if room and limit:
+            room = min(room, limit)
         columns.append(tfmt.Column(name, cell_halign=right, header_halign=right, min_width=room))
     return columns
 
 
 def _draw(args: argparse.Namespace, lines: _Lines, batch: list[str], out: _Output, state: _State) -> int:
-    feed = _Feed(batch, lines)
+    feed = _Feed(batch, lines, state)
     if args.format == "columns":
         records = _aligned(feed, args, state, batch)
     else:
         records = {"jsonl": _jsonl, "words": _words}.get(args.format, _delimited)(feed, args, state)
 
     def safely() -> Iterator[Any]:
-        """The records that are not None; a problem or an interrupt ends them early and is kept for later."""
+        """The records (None for a line without one); a problem ends them early and is kept for later."""
         try:
-            yield from (record for record in records if record is not None)
+            yield from records
         except _Problem as problem:
             state.problem = problem
 
     first: list[Any] = []
-    stream = safely()
-    while feed.in_batch and (record := next(stream, _END)) is not _END:
-        first.append(record)
+    every = safely()
+    while feed.in_batch and (record := next(every, _END)) is not _END:
+        if record is not None:
+            first.append(record)
+    stream = (record for record in every if record is not None)
 
     header = None
     if args.format in HEADED:
         header = [] if args.no_header or not first else [str(name) for name in first.pop(0)]
-    elif args.detected and lines.ended and len(first) == 1 and isinstance(first[0], dict) and not state.problem:
+    elif (args.detected and lines.ended and len(first) == 1 and isinstance(first[0], dict)
+          and not state.problem and not state.interrupted):
         return _draw_document(args, first[0], out)  # one object and nothing else: a document, not a one-row table
     names = _names(first, header)
     if args.flatten and header is None:
@@ -421,18 +458,19 @@ def _draw(args: argparse.Namespace, lines: _Lines, batch: list[str], out: _Outpu
         names = [name for name in names if not (any(other.startswith(name + ".") for other in names)
                                                 and all(record.get(name, "") == "" for record in first))]
     shown = args.columns or names
-    if header is not None and not args.no_header and (unknown := [name for name in shown if name not in names]):
+    if header is not None and (unknown := [name for name in shown if name not in names]):
         raise _Problem(f"no column named {', '.join(unknown)}: the columns are {', '.join(names)}", status=2)
     if not shown:
-        return 0
+        if state.problem:
+            raise state.problem
+        return 130 if state.interrupted else 0
 
-    maker = _Rows(names, shown, args.depth, state, report=not args.columns)
+    maker = _Rows(names, shown, args.depth, state, chosen=bool(args.columns))
     rows = [maker.row(record) for record in first]
-    live = not lines.ended and not state.problem
     spare = 0
-    if live and args.width:
+    if state.went_quiet and args.width and not state.problem:
         spare = args.width - display_width(_table(args, rows, _columns(shown, rows, 0)).render(_renderer(args)).split("\n")[0])
-    columns = _columns(shown, rows, spare)
+    columns = _columns(shown, rows, spare, args.max_col_width)
 
     if args.transpose:
         rows.extend(maker.row(record) for record in stream)
@@ -446,7 +484,7 @@ def _draw(args: argparse.Namespace, lines: _Lines, batch: list[str], out: _Outpu
             out.write(chunk)
     if state.problem:
         raise state.problem
-    return 130 if feed.interrupted else 0
+    return 130 if state.interrupted else 0
 
 
 def _table(args: argparse.Namespace, data: Any, columns: Any) -> tfmt.Table:
@@ -464,20 +502,41 @@ def _renderer(args: argparse.Namespace) -> tfmt.BuiltinRenderer:
 
 def _draw_document(args: argparse.Namespace, document: Any, out: _Output) -> int:
     """Draw a whole JSON document of any shape with the library's own guess."""
-    table = _table(args, _cell(document, 2 + args.depth), args.columns or None)
-    if not args.depth:
-        table.formatters = {dict: _compact, list: _compact}
+    columns = args.columns or None
+    if isinstance(document, dict) and columns:
+        document, columns = {name: document[name] for name in columns if name in document}, None
+
+    def inner(value: Any) -> Any:
+        """A row or a column of the document: its values are cells."""
+        if isinstance(value, dict):
+            return {key: _cell(item, args.depth) for key, item in value.items()}
+        return [_cell(item, args.depth) for item in value] if isinstance(value, list) else value
+
+    if isinstance(document, list):
+        document = [inner(item) for item in document]
+    elif isinstance(document, dict):
+        values = list(document.values())
+        tabular = bool(values) and (all(isinstance(value, list) for value in values)
+                                    or all(isinstance(value, dict) for value in values))
+        document = {key: inner(value) if tabular else _cell(value, args.depth) for key, value in document.items()}
+    table = _table(args, document, columns)
     drawn = (table.transpose() if args.transpose else table).render(_renderer(args))
     out.write(drawn)
     return 0
 
 
 def _read_document(args: argparse.Namespace, lines: _Lines, batch: list[str]) -> Any:
-    rest = iter(lines.get, _END)
+    text = "".join(itertools.chain(batch, iter(lines.get, _END))).strip()
+    decoder = json.JSONDecoder(parse_float=_Json, parse_int=_Json, parse_constant=_Json)
+    documents, at = [], 0
     try:
-        return _parse_json("".join(itertools.chain(batch, rest)))
+        while at < len(text):  # usually one document; `jq .` prints several, one after another
+            document, at = decoder.raw_decode(text, at)
+            documents.append(_spelt(document))
+            at = len(text) - len(text[at:].lstrip())
     except ValueError as error:
         raise _Problem(f"not a JSON document ({error}). -f names another format") from None
+    return documents[0] if len(documents) == 1 else documents
 
 
 # ---------------------------------------------------------------------------------------------------- the command
@@ -523,7 +582,8 @@ def _parser() -> argparse.ArgumentParser:
                          help="widest line allowed; default is the terminal's width when writing to one; 0 for no limit")
     drawing.add_argument("--max-col-width", type=_positive, metavar="N", help="no column wider than N")
     drawing.add_argument("--wrap", choices=list(WRAPS), default="wrap", help="what to do with text wider than its column")
-    drawing.add_argument("--nested", action="store_true", help="draw nested JSON values as tables inside cells")
+    drawing.add_argument("--nested", action="store_true",
+                         help="draw nested JSON values as tables inside cells (reads all input first)")
     drawing.add_argument("--depth", type=_positive, metavar="N", help="as --nested, down to N levels")
     drawing.add_argument("--transpose", action="store_true", help="one column per record, one row per field")
     drawing.add_argument("--hide-header", action="store_true", help="do not draw the header row")
@@ -547,13 +607,18 @@ def _settle(args: argparse.Namespace, stdout: Any) -> None:
     args.depth = args.depth or (1 if args.nested else 0)
     args.style = tfmt.Style(max_width=args.max_col_width, wrap_mode=WRAPS[args.wrap])
     args.palette = COLORS if args.color == "always" or (args.color == "auto" and terminal) else tfmt.Palette()
-    args.all = args.all or args.transpose
+    args.all = args.all or args.transpose or bool(args.depth)  # a nested table cannot be fitted after the fact
 
 
 def main(argv: list[str] | None = None, stdin: Any = None, stdout: Any = None, stderr: Any = None, *,
          quiet: float = QUIET) -> int:
     """Run tfmt; returns the exit status. `stdin` is a binary (or text) stream; `quiet` is in seconds."""
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.delimiter == "\\t":
+        args.delimiter = "\t"
+    if args.delimiter is not None and len(args.delimiter) != 1:
+        parser.error("-d/--delimiter must be one character (\\t for a tab)")
     stdout = sys.stdout if stdout is None else stdout
     stderr = sys.stderr if stderr is None else stderr
     _settle(args, stdout)
@@ -572,7 +637,7 @@ def main(argv: list[str] | None = None, stdin: Any = None, stdout: Any = None, s
         elif stdin is None:
             stdin = sys.stdin.buffer
         lines = _Lines(stdin)
-        batch = _first_lines(lines, args, quiet)
+        batch = _first_lines(lines, args, quiet, state)
         if args.format is None:  # nothing but blank lines
             status = 0
         elif args.format == "json":
@@ -617,8 +682,11 @@ class _Ended:
 def run() -> NoReturn:
     """The `tfmt` console command."""
     status = main()
-    try:
-        sys.stdout.flush()
-    except BrokenPipeError:
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # or Python reports it again at exit
-    sys.exit(status)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (OSError, ValueError):
+            pass  # whatever read our output has gone
+    # The reader thread may still be waiting on standard input (a live producer that has not finished). A normal
+    # exit would then wait for that read, or abort on it; leave at once instead. Everything is flushed.
+    os._exit(status)

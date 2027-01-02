@@ -380,7 +380,7 @@ def live(args, **options):
     source, out, err, result = Live(), Watched(), io.StringIO(), {}
     def work():
         result["status"] = cli.main(["-g", "fancy", *args], stdin=source, stdout=out, stderr=err, quiet=0.05, **options)
-    thread = threading.Thread(target=work)
+    thread = threading.Thread(target=work, daemon=True)  # a run that hangs must not hang the tests
     thread.start()
     def finish():
         thread.join(timeout=5)
@@ -474,3 +474,149 @@ def test_output_that_cannot_encode_the_grid_replaces_characters():
 def test_json_round_trip_of_compact_text():
     out = run([], '{"o": {"k": [1.0, true, null, "s\\"q"]}}\n{"o": 1}\n')[1]
     assert json.loads(cells(out)[1][0]) == {"k": [1.0, True, None, 's"q']}
+
+
+# ---------------------------------------------------------------- found by review
+
+def process(args, lines, close=False):
+    """Run the real command, feed it lines, and leave its input open (unless close) as a live producer would."""
+    child = subprocess.Popen([sys.executable, "-m", "tableformatter", "-g", "fancy", *args], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        child.stdin.write(lines)
+        child.stdin.flush()
+        if close:
+            child.stdin.close()
+        child.wait(timeout=20)
+        return child.returncode, child.stdout.read().decode(), child.stderr.read().decode()
+    finally:
+        child.kill()
+        for pipe in (child.stdin, child.stdout, child.stderr):
+            pipe.close()
+
+
+def test_the_process_exits_cleanly_while_its_input_is_still_open():
+    status, out, err = process([], b'{"a": 1}\noops\n')
+    assert status == 1 and err.startswith("tfmt: line 2: ") and "Fatal" not in err and out.rstrip().endswith("╝")
+    status, _, err = process(["-c", "zz"], b"a,b\n1,2\n")
+    assert status == 2 and "Fatal" not in err
+
+
+def test_a_bad_first_line_is_reported():
+    status, out, err = run(["-f", "jsonl"], '{"a": 1\n{"a": 2}\n')
+    assert (status, out) == (1, "") and err.startswith("tfmt: line 1: ")
+
+
+def test_repeated_header_names_keep_their_own_values():
+    assert cells(run([], "a,a,b\n1,2,3\n")[1]) == [["a", "a", "b"], ["1", "2", "3"]]
+    assert cells(run([], "a,,,b\n1,2,3,4\n")[1]) == [["a", "", "", "b"], ["1", "2", "3", "4"]]
+
+
+def test_a_blank_line_at_the_end_of_the_batch_does_not_hold_rows_back():
+    source, out, finish = live([])
+    source.send(b'{"a": "first"}\n')
+    source.send(b"\n")
+    out.wait_for("first")
+    source.send(b"")
+    assert finish()[0] == 0
+
+
+def test_an_interrupt_before_the_first_rows_are_drawn_still_draws_them():
+    source, _, finish = live(["--all"])
+    source.send(b'{"a": "first"}\n')
+    source.send(b'{"a": "second"}\n')
+    source.send(KeyboardInterrupt())
+    status, text, _ = finish()
+    assert status == 130 and cells(text) == [["a"], ["first"], ["second"]] and text.rstrip().endswith("╝")
+    source, _, finish = live(["--all"])
+    source.send(b'{"a": "only"}\n')
+    source.send(KeyboardInterrupt())
+    status, text, _ = finish()
+    assert status == 130 and cells(text) == [["a"], ["only"]]
+
+
+def test_nested_arrays_keep_json_spelling():
+    out = run(["-f", "jsonl", "--nested"], '{"a": 1, "b": [1, true, null, 1e3]}\n')[1]
+    assert "[1, true, null, 1e3]" in out
+    out = run(["-f", "jsonl", "--nested"], '{"a": 1, "b": [{"x": 1, "y": true}, {"x": 2, "y": null}]}\n')[1]
+    assert "true" in out and "['" not in out and '{"x"' not in out and "x" in out
+    out = run(["--nested"], '{"name": "n", "tags": ["a", "b"]}\n')[1]
+    assert '["a", "b"]' in out
+
+
+PS_AUX = """\
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root           1  0.0  0.1  22000 13000 ?        Ss   Dec30   0:05 /sbin/init splash
+ann         1551  1.2  0.5 2992756 79308 ?       Sl   Dec30  38:25 uvicorn app:main --port 80
+ann         1600  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 bash
+ann         1601  0.3  0.9 11186516 150968 ?     Sl   10:00   0:00 node server.js
+ann         1611  0.3  0.9 1186516 50968 ?       Sl   10:00   0:00 node
+ann         1612  0.3  0.9 1186516 50968 ?       Sl   10:00   0:00 node
+ann         1602  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 bash
+ann         1603  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 bash
+ann         1604  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 bash
+ann         1605  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 bash
+ann         1606  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 bash
+ann         1607  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 bash
+ann         1608  0.0  0.0   7000  3000 pts/0    S    10:00   0:00 sleep 100
+"""
+
+
+def test_aligned_text_tolerates_a_few_values_that_overrun_their_column():
+    rows = cells(run([], PS_AUX)[1])
+    assert rows[0] == ["USER", "PID", "%CPU", "%MEM", "VSZ", "RSS", "TTY", "STAT", "START", "TIME", "COMMAND"]
+    assert rows[2] == ["ann", "1551", "1.2", "0.5", "2992756", "79308", "?", "Sl", "Dec30", "38:25",
+                       "uvicorn app:main --port 80"]
+    assert rows[-1][-1] == "sleep 100"
+
+
+def test_a_later_right_aligned_value_that_overruns_stays_under_its_header():
+    text = "NAME   PID  RSS CMD\nfoo     12  100 sh\nbar      7   90 ls\nbaz  12345 99999 vim\n"
+    later = cells(run(["--sample", "2"], text)[1])[3:]  # the long numbers wrap in their narrow columns
+    assert ["".join(row[index] for row in later) for index in range(4)] == ["baz", "12345", "99999", "vim"]
+
+
+def test_delimiter_must_be_one_character_and_tab_can_be_written_out(capsys):
+    assert cells(run(["-d", "\\t"], "a\tb\n1\t2\n")[1]) == [["a", "b"], ["1", "2"]]
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["-d", "ab"], stdin=io.BytesIO(b""))
+    assert stop.value.code == 2 and "one character" in capsys.readouterr().err
+
+
+def test_nested_reads_everything_so_later_nested_tables_fit():
+    text = '{"a": 1, "b": {"c": 2}}\n{"a": 2, "b": {"c": 3, "dddddddd": "long value here"}}\n'
+    out = run(["--nested", "--sample", "1"], text)[1]
+    assert len({wcswidth(line) for line in out.splitlines()}) == 1
+
+
+def test_a_very_long_csv_field_is_read():
+    assert run([], "a,b\n" + "x" * 200_000 + ",1\n")[0] == 0
+
+
+def test_spare_width_is_only_shared_for_a_live_stream_and_respects_the_column_limit():
+    text = "a,b\n" + "1,2\n" * 5
+    assert run(["-w", "60", "--sample", "2"], text)[1] == run(["--sample", "2"], text)[1]
+    source, out, finish = live(["-w", "60", "--max-col-width", "5"])
+    source.send(b'{"a": "abc", "b": 1}\n')
+    out.wait_for("abc")
+    source.send(b"")
+    assert max(wcswidth(line) for line in finish()[1].splitlines()) <= 2 * 5 + 7
+
+
+def test_unknown_column_with_no_header_and_late_trailing_empty_values():
+    assert run(["--no-header", "-c", "1,zz"], "1,2\n3,4\n")[0] == 2
+    assert run(["--sample", "1"], "a,b\n1,2\n6,7,\n")[2] == ""
+
+
+def test_columns_option_selects_fields_of_a_single_object():
+    out = run(["-c", "b,a"], '{"a": 1, "b": "x", "c": 3}\n')[1]
+    assert [line[2] for line in out.splitlines() if line.startswith("║")] == ["b", "a"]
+
+
+def test_a_bracketed_log_line_is_not_taken_for_a_json_document():
+    assert cli.detect("[INFO] started the server")[0] == "columns"
+    assert cli.detect('[{"a": 1},')[0] == "json"
+
+
+def test_concatenated_json_documents_are_records():
+    assert cells(run([], '{\n  "a": 1\n}\n{\n  "a": 2\n}\n')[1]) == [["a"], ["1"], ["2"]]

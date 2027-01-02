@@ -71,8 +71,9 @@ Formats (`-f/--format`, default `auto`):
 
 Automatic detection looks at the first non-blank line only, so a live stream is never held up:
 
-1. starts with `{`: `jsonl` if that line alone is valid JSON, otherwise `json`
-2. starts with `[`: `json` if the line is not valid JSON alone, or is an array holding any object or array
+1. starts with `{`: `jsonl` if that line alone is valid JSON; `json` if it is JSON that stops short at the end of
+   the line; otherwise it is not JSON and the rules below apply (`[INFO] started` is text)
+2. starts with `[`: as rule 1, and `json` too when the line is an array holding any object or array
    (a one-line document such as `[{"a": 1}, {"a": 2}]`); `jsonl` if it is an array of plain values (a row)
 3. contains a tab: `tsv`
 4. contains a comma or a semicolon, and no run of two or more spaces: `csv` with that delimiter (comma wins
@@ -93,12 +94,15 @@ headers gets extra columns named by position; a short row has empty cells. A hea
 drawn as a table with no rows.
 
 `columns` format: tabs are expanded, then a gap is a character position that holds a space (or lies past the
-end of the line) in the header and in every row of the first batch. Each unbroken run of gap positions
+end of the line) in the header and in most rows of the first batch: under a header, fewer than half the rows
+may overrun a gap (long numbers in `ps aux`); with `--no-header` every row must agree. Each unbroken run of gap positions
 separates two columns. This handles right-aligned columns (`ps`, `df`) and headers whose words are one space
 apart (`PID TTY`), and it keeps `LAST SEEN` together as long as some value beneath it spans the space. A column
 whose header is not blank but whose cells are all blank in the batch is joined to the column on its left
 (`Mounted` + `on`). Rows after the first batch are cut at the same positions; if a cut would land inside a
-word (a value that overran its column, as in `docker ps`), it moves right to the end of that word for that row. The last column takes the rest of the line. With
+word, the word goes to the column it started in: a value that began in the left column overran it (as in
+`docker ps`), and one that began in the gap is a right-aligned value too long for its own column (as in `ps`).
+This applies to the rows of the first batch too. The last column takes the rest of the line. With
 `--no-header` the gaps come from the rows alone.
 
 ### The first batch, then streaming
@@ -115,8 +119,8 @@ arrives, at those widths; the bottom border is drawn when input ends. `--all` re
 
 When the batch ended because input went quiet (a live stream), later values may be wider than anything seen
 so far. To leave room, the spare width of the line (the width limit minus the table's measured width) is
-shared equally among the columns: each column's minimum width becomes its measured width plus its share. This
-only applies when there is a width limit; with none (a live stream piped onward), later values wrap at the
+shared equally among the columns: each column's minimum width becomes its measured width plus its share. A column never
+grows past `--max-col-width`. This only applies when there is a width limit; with none (a live stream piped onward), later values wrap at the
 measured widths, and `-w` is the remedy.
 
 Columns are fixed by the first batch. When a later row has a field or an extra value with no column, the row
@@ -138,7 +142,7 @@ exits quietly with status 0.
 | `-w/--width N` | widest line allowed. Default: the terminal's width when output is a terminal, otherwise no limit. `-w 0` means no limit |
 | `--max-col-width N` | no column wider than N |
 | `--wrap MODE` | what to do with text wider than its column: `wrap` (default), `truncate`, `truncate-middle`, `truncate-front` |
-| `--nested` | draw nested JSON objects and arrays as tables inside cells, one level deep |
+| `--nested` | draw nested JSON objects, and arrays of objects, as tables inside cells, one level deep. Arrays of plain values stay JSON text. Reads all input before drawing, because a nested table cannot be fitted to widths chosen earlier |
 | `--depth N` | as `--nested`, down to N levels. Values deeper than that are shown as compact JSON |
 | `--flatten` | turn nested JSON objects into `parent.child` columns (done while reading, so it streams). Arrays are left as values |
 | `--transpose` | one column per record, one row per field |
@@ -158,7 +162,9 @@ Numbers: a column whose values in the first batch all look like numbers (JSON nu
 `-1.5`, `1e3`, `1,234`; empty cells ignored) is right-aligned. Values are never converted or reformatted.
 
 With `json` format, `--flatten`, `-c` and right-alignment apply when the document is an array of objects; for
-any other shape the library's guess is drawn as it stands and `-c` is passed to it as column names.
+any other shape the library's guess is drawn as it stands; `-c` selects the fields of an object, and is passed
+as column names for other shapes. Several documents one after another (as `jq .` prints) are read as an array
+of them.
 
 Output is written as UTF-8 where the stream allows; a character the output encoding cannot represent is
 replaced, never an exception.
@@ -174,7 +180,8 @@ border before the error message.
 
 - Python 3.10+, no new runtime dependencies.
 - Lives in `tableformatter/cli.py` (with `tableformatter/__main__.py` and a `[project.scripts]` entry
-  `tfmt = "tableformatter.cli:main"`). Not imported by `tableformatter/__init__.py`.
+  `tfmt = "tableformatter.cli:run"` (`run` calls `main` and leaves the process at once, because the reader
+  thread may still be waiting on standard input)). Not imported by `tableformatter/__init__.py`.
 - `main(argv=None, stdin=None, stdout=None, stderr=None) -> int` so tests can drive it without a subprocess.
   `stdin` is a binary stream (default `sys.stdin.buffer`); a text stream is accepted too. `stdout` and `stderr`
   are text streams.

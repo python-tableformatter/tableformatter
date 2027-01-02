@@ -295,7 +295,7 @@ similar first and pipe the result in.
 The first line of delimited and aligned text names the columns unless `--no-header` is given. JSON values are
 shown as JSON spells them (`true`, `1e3`, an empty cell for `null`). Nested values print as JSON text;
 `--flatten` turns nested objects into `parent.child` columns, and `--nested` or `--depth N` draws them as
-tables inside their cells.
+tables inside their cells (which reads all input first).
 
 **Files and live streams.** `tfmt` reads rows until it has 1000 (`--sample N`), or input ends, or input goes
 quiet for a moment. It draws those, then draws each later row as it arrives, at the same widths. So a file is
