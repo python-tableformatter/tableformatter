@@ -55,6 +55,9 @@ The documentation and examples now import the package as `tfmt` (`import tablefo
     * A list of pandas Series (rows of `DataFrame.iterrows()`) is read by index label; a Series on its own is
       drawn as label/value rows
     * A `tfmt.Row` with options is no longer counted as having one extra column
+    * Colour codes inside text that wraps are kept whole, and each wrapped line carries its colour and ends with
+      a reset, so a coloured value no longer bleeds into the cells beside it (#48; approach from #51 by
+      DBrotkatze)
     * Truncated text is cut by display width, so wide (East Asian) characters no longer overflow a truncated
       column
     * `tfmt.Row('abc')` holds one value, `'abc'`

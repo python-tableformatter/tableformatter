@@ -280,3 +280,33 @@ def test_truncation_counts_wide_characters_by_display_width(mode):
     lines = tfmt.ingest([["日本語のテキストはとても長いです"]], columns=[column]).render().splitlines()
     assert len({wcswidth(line) for line in lines}) == 1, lines
     assert any(char in lines[3] for char in "日本語です"), lines[3]
+
+
+# Colour codes in text that wraps (issue #48; the cases and the approach come from pull request #51 by DBrotkatze).
+RED, BLUE, RESET = "\x1b[31m", "\x1b[34m", "\x1b[0m"
+RGB = "\x1b[38;2;255;0;0m"
+
+
+@pytest.mark.parametrize("text, expected", [
+    (RED + "foo bar" + RESET + " baz", [RED + "foo" + RESET, RED + "bar" + RESET, "baz"]),
+    (RED + "one" + RESET + " " + BLUE + "two" + RESET, [RED + "one" + RESET, BLUE + "two" + RESET]),
+    (RED + "foo bar", [RED + "foo" + RESET, RED + "bar" + RESET]),
+    ("a" + RGB + "bcdef" + RESET, ["a" + RGB + "bc" + RESET, RGB + "def" + RESET]),
+    ("plain text", ["pla", "in", "tex", "t"]),
+])
+def test_colour_codes_survive_wrapping(text, expected):
+    from tableformatter.render.builtin.text import text_wrap
+    assert text_wrap(text, width=3) == expected
+
+
+def test_a_wrapped_coloured_cell_keeps_its_colour_to_itself():
+    rows = [(RED + "a long red sentence that wraps" + RESET, "plain")]
+    lines = tfmt.generate_table(rows, [tfmt.Column("c", width=10), "n"], grid_style=tfmt.FancyGrid()).splitlines()[3:6]
+    assert lines == [f"║ {RED}a long red{RESET} │ plain ║", f"║ {RED}sentence{RESET}   │       ║",
+                     f"║ {RED}that wraps{RESET} │       ║"]
+
+
+def test_colour_codes_survive_wrapping_with_an_indent():
+    column = tfmt.Column("c", width=8, wrap_mode=tfmt.WrapMode.WRAP_WITH_INDENT, wrap_prefix="> ")
+    lines = tfmt.generate_table([(RED + "one two three" + RESET,)], [column], grid_style=tfmt.FancyGrid()).splitlines()[3:5]
+    assert lines == [f"║ {RED}one two{RESET}  ║", f"║ > {RED}three{RESET}  ║"]

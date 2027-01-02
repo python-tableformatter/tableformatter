@@ -7,6 +7,8 @@ from wcwidth import wcswidth
 from ...model import ColumnAlignment
 
 ANSI_ESCAPE_RE = re.compile(r'\x1b[^m]*m')
+SGR_RE = re.compile(r'\x1b\[[0-9;:]*m')  # colour and style codes
+SGR_RESETS = ('\x1b[m', '\x1b[0m')
 TAB_WIDTH = 4
 ELLIPSIS = '…'
 
@@ -72,6 +74,55 @@ class TableTextWrapper(textw.TextWrapper):
                          width=width,
                          initial_indent=initial_indent,
                          subsequent_indent=subsequent_indent)
+
+    def wrap(self, text: str) -> list[str]:
+        """Wrap the text. Colour codes take no room and are never split; each line that is coloured starts with
+        the codes in force and ends with a reset, so the colour stays inside its cell (issue #48)."""
+        if not SGR_RE.search(text):
+            return super().wrap(text)
+
+        # Wrap the visible text only, remembering where each code sat in it.
+        text = self._munge_whitespace(text)
+        codes: dict[int, list[str]] = {}
+        removed = 0
+        for match in SGR_RE.finditer(text):
+            codes.setdefault(match.start() - removed, []).append(match.group())
+            removed += len(match.group())
+        plain = SGR_RE.sub('', text)
+        lines = super().wrap(plain)
+
+        active: list[str] = []  # the codes in force at the point reached
+
+        def passed(position: int) -> list[str]:
+            here = codes.get(position, [])
+            for code in here:
+                if code in SGR_RESETS:
+                    active.clear()
+                else:
+                    active.append(code)
+            return here
+
+        wrapped, offset = [], 0
+        for index, line in enumerate(lines):
+            indent = self.subsequent_indent if index else self.initial_indent
+            body = line[len(indent):] if line.startswith(indent) else line
+            start = plain.index(body, offset)  # the wrapper may have dropped whitespace before this line
+            end = start + len(body)
+            for position in range(offset, start + 1):
+                passed(position)
+            parts = [line[:len(line) - len(body)], *active]
+            for position in range(start, end):
+                if position > start:
+                    parts.extend(passed(position))
+                parts.append(plain[position])
+            if index == len(lines) - 1:  # codes after the last visible character, usually a reset
+                for position in range(end, len(plain) + 1):
+                    parts.extend(passed(position))
+            if active:
+                parts.append(SGR_RESETS[1])
+            wrapped.append(''.join(parts))
+            offset = end
+        return wrapped
 
     def _split(self, text):
         """_split(text : string) -> [string]
