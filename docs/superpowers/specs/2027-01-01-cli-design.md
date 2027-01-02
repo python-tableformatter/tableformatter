@@ -210,7 +210,9 @@ border before the error message.
 
 - A banner or other stray first line changes what is detected; `-f` is the answer.
 - Escape sequences and control characters inside values are passed through as they are.
-- Headerless aligned text (`ls -l`) needs `--no-header`, and its `total` line is the user's to remove.
+- Headerless aligned text: when the first line gives one column but the lines below it agree on several
+  (`ls -l` under its `total` line), the first line is treated as data and the columns are named by position.
+  Other headerless text needs `--no-header`.
 
 ## Left to the builder
 

@@ -635,3 +635,12 @@ def test_piped_output_is_utf8_whatever_the_locale_says():
     done = subprocess.run([sys.executable, "-m", "tableformatter", "-g", "fancy"], input=b"a\n1\n", capture_output=True,
                           env={**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"})
     assert done.returncode == 0 and cells(done.stdout.decode("utf-8")) == [["a"], ["1"]]
+
+
+def test_a_first_line_that_does_not_line_up_with_the_rest_is_not_a_header():
+    text = ("total 12\n-rw-r--r-- 1 ann staff  7875 Jan  1 20:12 CHANGELOG.md\n"
+            "drwxr-xr-x 3 ann staff  4096 Dec  8 20:12 docs\n")
+    rows = cells(run([], text)[1])
+    assert rows[0] == ["1", "2", "3", "4", "5", "6", "7", "8", "9"] and rows[1][0] == "total 12"
+    assert rows[2] == ["-rw-r--r--", "1", "ann", "staff", "7875", "Jan", "1", "20:12", "CHANGELOG.md"]
+    assert cells(run([], "NAME\nalpha\nbeta\n")[1]) == [["NAME"], ["alpha"], ["beta"]]  # one real column keeps its header

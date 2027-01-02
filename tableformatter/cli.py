@@ -290,7 +290,14 @@ def _words(feed: _Feed, args: argparse.Namespace, state: _State) -> Iterator[Any
 
 
 def _aligned(feed: _Feed, args: argparse.Namespace, state: _State, batch: list[str]) -> Iterator[Any]:
-    starts = _column_starts([_plain(line) for line in batch if line.strip()], header=not args.no_header)
+    lines = [_plain(line) for line in batch if line.strip()]
+    starts = _column_starts(lines, header=not args.no_header)
+    if not args.no_header and len(starts) == 1 and len(lines) > 2:
+        # One column under the first line, yet the lines below it agree on several (`ls -l` under its "total"
+        # line): the first line is not a header. Treat it as data and name the columns by position.
+        below = _column_starts(lines[1:], header=False)
+        if len(below) > 1:
+            starts, args.no_header = below, True
     for line in feed:
         text = _plain(line)
         yield _cut(text, starts) if text else None
