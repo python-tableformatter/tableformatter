@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "tableformatter"
 dynamic = ["version"]
-description = "python-tableformatter - Tabular data formatter allowing printing from both arbitrary tuples of strings or object inspection"
+description = "Hand it almost any Python data and get a formatted text table; also a tfmt command for JSON, CSV and command output"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Eric Lin", email = "anselor@gmail.com" }]
-keywords = ["table", "tabular", "formatter"]
+keywords = ["table", "tabular", "formatter", "cli", "json", "csv", "terminal"]
 requires-python = ">=3.10"
 dependencies = ["wcwidth"]
 classifiers = [

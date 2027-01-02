@@ -22,6 +22,18 @@ print(tfmt.generate_table(people, grid_style=tfmt.FancyGrid()))
 ╚═══════╧═════╧══════╝
 ```
 
+It also installs a [`tfmt` command](#command-line) that draws JSON, CSV or the output of other commands:
+```
+$ ps | tfmt -g fancy
+╔═════════╤═══════╤══════════╤══════╗
+║     PID │ TTY   │ TIME     │ CMD  ║
+╠═════════╪═══════╪══════════╪══════╣
+║    1234 │ pts/0 │ 00:00:01 │ bash ║
+╟─────────┼───────┼──────────┼──────╢
+║   98765 │ pts/0 │ 00:00:00 │ ps   ║
+╚═════════╧═══════╧══════════╧══════╝
+```
+
 [![tableformatter in seven short examples](tf.gif)](examples)
 
 ## Main features
@@ -45,6 +57,10 @@ print(tfmt.generate_table(people, grid_style=tfmt.FancyGrid()))
 pip install tableformatter            # the only dependency is wcwidth
 pip install tableformatter[rich]      # with the optional Rich renderer
 ```
+Installing also puts the [`tfmt` command](#command-line) on your path. To use the command without adding the
+package to a project, `pipx install tableformatter` installs it on its own, and `uvx --from tableformatter tfmt`
+runs it once.
+
 Python 3.10 or later. For colour, install [colorama](https://github.com/tartley/colorama) or
 [colored](https://github.com/dslackw/colored); if both are present, `colored` is used.
 
@@ -311,6 +327,23 @@ limits the width; writing to a terminal, the terminal's width is the default. `-
 `--wrap wrap|truncate|truncate-middle|truncate-front` control long values. `--transpose` draws one column per
 record. `--hide-header` leaves the header out. Columns whose values all look like numbers are right-aligned;
 values are never changed. `--color auto|always|never`.
+
+**Common tools.** What worked when tried against real output on Linux:
+
+| Command | How |
+|---|---|
+| `ps`, `ps aux`, `df -h`, `free -h`, `lsblk`, `docker ps`, `systemctl list-units`, `pip list` | `... \| tfmt` |
+| `ip -j addr`, `lsblk -J`, `journalctl -o json` | `... \| tfmt`, with `-c` to pick fields |
+| `gh run list`, `git log --pretty=format:'%h%x09%an%x09%s'` (tab-separated) | `... \| tfmt --no-header` |
+| `ls -l`, `du -s *`, `wc -l *`, `ip -br addr` (no header line) | `... \| tfmt --no-header` (`ls -l` is recognised without it) |
+| `top -bn1`, `w`, `dpkg -l` (summary lines first) | `... \| tfmt --skip 6`, `--skip 1`, `--skip 3` |
+| `/etc/passwd`, `env` | `tfmt -d : --no-header`, `tfmt -d = --no-header` |
+| `mount` | `... \| tfmt -f words --no-header` |
+
+Aligned text has no real structure, so the columns are a guess. It goes wrong when a tool's header words do not
+sit over their values (`vmstat`, `ss -tln`, newer `docker images`) and for output that is prose more than a
+table (`lscpu`, `git branch -vv`). Where a tool can print JSON or tab-separated text, that is the reliable
+route.
 
 A line that cannot be read ends the run with status 1, after the rows before it are drawn; `--skip-invalid`
 ignores such lines and reports how many. `tfmt --help` lists every option.
