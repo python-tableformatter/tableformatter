@@ -88,6 +88,12 @@ class AlignDecimal(ColumnFormatter):
         split = self._split
         before = after = loose = 0
         for value in values:
+            if type(value) is int:
+                if value >= 0:  # whole numbers are the common case: only their length matters
+                    digits = 1 if value < 10 else 2 if value < 100 else len(str(value))
+                    if digits > before:
+                        before = digits
+                    continue
             parts = split(value)
             if parts is not None:
                 whole, rest = parts
@@ -99,8 +105,14 @@ class AlignDecimal(ColumnFormatter):
         tail = ' ' * after
 
         def aligned(value: Any) -> str:
-            if type(value) is int:  # the common case, kept short
+            kind = type(value)
+            if kind is int:  # the common cases, kept short
                 return str(value).rjust(before) + tail
+            if kind is float:
+                text = repr(value)
+                point = text.find('.')
+                if point >= 0 and 'e' not in text:
+                    return ' ' * (before - point) + text + ' ' * (after - len(text) + point)
             parts = split(value)
             if parts is None:
                 return '' if value is None or value is MISSING else str(value)
@@ -213,7 +225,13 @@ class Resolver:
         self._maps = (table.formatters,) if table.formatters else ()
         self._by_type: dict[type, Any] = {}
         self._for_str = find_formatter(str, self._maps, table.default_formatters)
-        self._bound: dict[tuple[int, int], Callable[[Any], str]] = {}  # (column, formatter) -> its per-column form
+        # column -> formatter id -> the formatter its for_column() returned for that column
+        self._bound: dict[Column, dict[int, Callable[[Any], str]]] = {}
+
+    @property
+    def text_is_plain(self) -> bool:
+        """True when no formatter is registered for str: text is drawn as it is."""
+        return self._for_str is None
 
     def prepare(self, rows: Sequence[Any]) -> None:
         """Give every formatter that has `for_column` the values it is about to format in each column."""
@@ -221,33 +239,41 @@ class Resolver:
         candidates = [*table.formatters.values(), *_TYPE_FORMATTERS.values(),
                       *(_DEFAULT_FORMATTERS.values() if table.default_formatters else ())]
         by_type = any(hasattr(formatter, 'for_column') for formatter in candidates)
-        text_aware = hasattr(self._for_str, 'for_column')
         for column in table.columns:
             own = column.formatter
             if (own is not None and not hasattr(own, 'for_column')) or (own is None and not by_type):
                 continue
             groups: dict[int, tuple[Any, list[Any]]] = {}
+            # Where the values of each type go: the list for their formatter, or None when it wants no list.
+            lists: dict[type, list[Any] | None] = {type(MISSING): None}
+            own_values: list[Any] = []
             for row in rows:
-                cell = row.cell(column)
-                value = cell.value
-                if cell.formatter is not None or value is MISSING:
+                cell = row.cells.get(column)
+                if cell is None:
+                    cell = row.cell(column)
+                if cell.formatter is not None:
                     continue
-                formatter = own
-                if formatter is None:
-                    kind = type(value)
-                    if kind is str and not text_aware:
-                        continue
+                value = cell.value
+                if own is not None:
+                    if value is not MISSING:
+                        own_values.append(value)
+                    continue
+                kind = type(value)
+                values = lists.get(kind, _UNSET)
+                if values is _UNSET:
                     formatter = self._by_type.get(kind, _UNSET)
                     if formatter is _UNSET:
                         formatter = self._by_type[kind] = find_formatter(kind, self._maps, table.default_formatters)
-                    if formatter is None or not hasattr(formatter, 'for_column'):
-                        continue
-                groups.setdefault(id(formatter), (formatter, []))[1].append(value)
-            for formatter, values in groups.values():
-                if table.fields_in_rows:
-                    self._bound[id(column), id(formatter)] = _alone(formatter)
-                else:
-                    self._bound[id(column), id(formatter)] = formatter.for_column(values)
+                    aware = formatter is not None and hasattr(formatter, 'for_column')
+                    values = lists[kind] = groups.setdefault(id(formatter), (formatter, []))[1] if aware else None
+                if values is not None:
+                    values.append(value)
+            if own_values:
+                groups[id(own)] = (own, own_values)
+            if groups:
+                bound = self._bound[column] = {}
+                for formatter, values in groups.values():
+                    bound[id(formatter)] = _alone(formatter) if table.fields_in_rows else formatter.for_column(values)
 
     def resolve(self, column: Column, cell: Cell) -> str | Table:
         """The cell's text, or a Table when the value is to be drawn nested."""
@@ -260,7 +286,9 @@ class Resolver:
         formatter = column.formatter
         if formatter is not None:
             if self._bound:
-                return self._bound.get((id(column), id(formatter)), formatter)(value)
+                bound = self._bound.get(column)
+                if bound is not None:
+                    return bound.get(id(formatter), formatter)(value)
             return formatter(value)
         kind = type(value)
         if kind is str:
@@ -270,7 +298,9 @@ class Resolver:
             formatter = self._by_type[kind] = find_formatter(kind, self._maps, self.table.default_formatters)
         if formatter is not None:
             if self._bound:
-                return self._bound.get((id(column), id(formatter)), formatter)(value)
+                bound = self._bound.get(column)
+                if bound is not None:
+                    return bound.get(id(formatter), formatter)(value)
             return formatter(value)
         if value is None:
             return ''

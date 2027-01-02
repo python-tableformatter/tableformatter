@@ -152,6 +152,12 @@ class IndexAccessor:
     index: int
 
     def get(self, item: Any) -> Any:
+        kind = type(item)
+        if kind is tuple or kind is list:  # nearly every row read by position
+            try:
+                return item[self.index]
+            except IndexError:
+                return MISSING
         if isinstance(item, Mapping):
             return MISSING  # positions are not mapping keys
         if isinstance(item, (str, bytes, bytearray)):
@@ -213,6 +219,8 @@ class AttrAccessor:
     name: str
 
     def get(self, item: Any) -> Any:
+        if type(item) is dict:  # nearly every row read by key
+            return item.get(self.name, MISSING)
         if isinstance(item, Mapping):
             return item[self.name] if self.name in item else MISSING
         if isinstance(item, _SCALAR_TYPES):
@@ -269,6 +277,8 @@ class LabelAccessor:
     fields; otherwise the names are taken as labels for its positions."""
 
     def get(self, item: Any) -> Any:
+        if type(item) is dict:  # nearly every row read by key
+            return item.get(self.name, MISSING)
         if isinstance(item, Mapping):
             return item[self.name] if self.name in item else MISSING
         if isinstance(item, _SCALAR_TYPES):
@@ -493,27 +503,51 @@ class Row:
 
     Row(1, 2, 3, text_color=...) is the 0.1.x way to give one row of data its own options; several values make
     a tuple item, a single value is the item itself. Use Row.of(item) to wrap an item directly.
+
+    The style is created only when first used: most rows never have one, and a table can have millions of rows.
     """
 
     def __init__(self, *values: Any, text_color: str | None = None, style: Style | None = None) -> None:
-        self.values = values
-        """The values as given to the constructor."""
+        self._values: tuple | None = values
         self.item: Any = values[0] if len(values) == 1 else values
         """The original row item the cells are taken from."""
         self.cells: dict[Column, Cell] = {}
         """Cells keyed by their Column object, so dropping, reordering or adding columns keeps values in place."""
-        self.style = style if style is not None else Style()
+        self._style = style
         if text_color is not None:
             self.style.text_color = text_color
+
+    @property
+    def values(self) -> tuple:
+        """The values as given to the constructor."""
+        return self._values if self._values is not None else (self.item,)
+
+    @values.setter
+    def values(self, values: tuple) -> None:
+        self._values = values
+
+    @property
+    def style(self) -> Style:
+        if self._style is None:
+            self._style = Style()
+        return self._style
+
+    @style.setter
+    def style(self, style: Style) -> None:
+        self._style = style
+
+    def has_style(self) -> bool:
+        """True when the row overrides anything, without creating a style."""
+        return self._style is not None and not self._style.is_empty()
 
     @classmethod
     def of(cls, item: Any, cells: dict[Column, Cell] | None = None, style: Style | None = None) -> Row:
         """A row for one item, whatever its type."""
         row = cls.__new__(cls)
-        row.values = (item,)
+        row._values = None
         row.item = item
         row.cells = cells if cells is not None else {}
-        row.style = style if style is not None else Style()
+        row._style = style
         return row
 
     def cell(self, column: Column) -> Cell:
@@ -660,7 +694,7 @@ def cell_style(column_style: Style, row: Row, column: Column) -> Style:
 
     Most cells have no row or cell overrides, so they share the column's style object instead of merging again.
     """
-    return _cell_style(column_style, row, column, row.style.is_empty())
+    return _cell_style(column_style, row, column, not row.has_style())
 
 
 def _cell_style(column_style: Style, row: Row, column: Column, row_style_empty: bool) -> Style:
@@ -678,7 +712,16 @@ def row_cell_styles(column_styles: list[Style], row: Row, columns: list[Column],
     with equal styles (say, the same text colour) merge with each column once rather than once per cell. Pass the
     same dict for every row of one table.
     """
-    if row.style.is_empty():
+    if row._style is None or row._style.is_empty():
+        cells = row.cells
+        for column in columns:
+            cell = cells.get(column)
+            if cell is None:
+                cell = row.cell(column)
+            if cell._style is not None and cell.has_style():
+                break
+        else:
+            return column_styles  # no cell differs from its column (the usual row): the very same list
         return [_cell_style(style, row, column, True) for style, column in zip(column_styles, columns, strict=True)]
     key = tuple(vars(row.style).values())
     merged = row_merges.get(key) if row_merges is not None else None
@@ -686,6 +729,15 @@ def row_cell_styles(column_styles: list[Style], row: Row, columns: list[Column],
         merged = [Style.merge(style, row.style) for style in column_styles]
         if row_merges is not None:
             row_merges[key] = merged
+    cells = row.cells
+    for column in columns:
+        cell = cells.get(column)
+        if cell is None:
+            cell = row.cell(column)
+        if cell._style is not None and cell.has_style():
+            break
+    else:
+        return merged  # no cell adds to the row's style: the list shared by every row with this style
     styles = []
     for style, column in zip(merged, columns, strict=True):
         cell = row.cell(column)

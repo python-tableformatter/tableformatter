@@ -1,4 +1,7 @@
-"""Rendering must not be slower than 0.1.x. Timed as a ratio on the same machine, best of several runs."""
+"""Rendering must stay faster than 0.1.x. Timed as a ratio on the same machine, best of several runs.
+
+Measured when the limit was set (2027-01): 0.5x to 0.75x of the 0.1.x time for these tables. The limit leaves room
+for a loaded machine, not for a regression: benchmarks/compare.py shows the real numbers."""
 import gc
 import time
 
@@ -31,22 +34,30 @@ def _compare(legacy_call, v2_call):
         legacy_times.append(_timed(legacy_call))
         v2_times.append(_timed(v2_call))
     legacy, v2 = min(legacy_times), min(v2_times)
-    assert v2 <= legacy * 1.25, f"v2 {v2:.3f}s vs 0.1.x {legacy:.3f}s ({v2 / legacy:.2f}x)"
+    assert v2 <= legacy * 0.95, f"{v2:.3f}s vs 0.1.x {legacy:.3f}s ({v2 / legacy:.2f}x)"
 
 
-def test_v2_is_not_slower_than_0_1_x():
+def test_ingest_with_aligned_numbers_is_faster_than_0_1_x():
     renderer = tfmt.BuiltinRenderer(grid=GRID)
     _compare(lambda: oracle.generate_table(ROWS, COLS, grid_style=GRID),
              lambda: tfmt.ingest(ROWS, columns=COLS).render(renderer))
 
 
-def test_compat_path_is_not_slower_than_0_1_x():
+def test_compat_path_is_faster_than_0_1_x():
     renderer = tfmt.BuiltinRenderer(grid=GRID)
     _compare(lambda: oracle.generate_table(ROWS, COLS, grid_style=GRID),
              lambda: renderer.render(legacy_table(ROWS, COLS)))
 
 
-def test_coloured_rows_are_not_slower_than_0_1_x():
+def test_coloured_rows_are_faster_than_0_1_x():
     renderer = tfmt.BuiltinRenderer(grid=GRID)
     _compare(lambda: oracle.generate_table(COLOURED, COLS, grid_style=GRID),
              lambda: renderer.render(legacy_table(COLOURED, COLS)))
+
+
+def test_wrapped_and_truncated_text_is_faster_than_0_1_x():
+    rows = [(f"r{r}", "wörd " * 12, "x" * 50) for r in range(600)]
+    columns = ["a", tfmt.Column("b", width=20), tfmt.Column("c", width=10, wrap_mode=tfmt.WrapMode.TRUNCATE_END)]
+    renderer = tfmt.BuiltinRenderer(grid=GRID)
+    _compare(lambda: oracle.generate_table(rows, columns, grid_style=GRID),
+             lambda: renderer.render(legacy_table(rows, columns)))

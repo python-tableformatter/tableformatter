@@ -310,3 +310,19 @@ def test_colour_codes_survive_wrapping_with_an_indent():
     column = tfmt.Column("c", width=8, wrap_mode=tfmt.WrapMode.WRAP_WITH_INDENT, wrap_prefix="> ")
     lines = tfmt.generate_table([(RED + "one two three" + RESET,)], [column], grid_style=tfmt.FancyGrid()).splitlines()[3:5]
     assert lines == [f"║ {RED}one two{RESET}  ║", f"║ > {RED}three{RESET}  ║"]
+
+
+def test_cells_that_are_not_plain_text_are_still_measured_and_padded():
+    """Plain one-line text takes short cuts in layout and drawing; these cells must not."""
+    rows = [("tab\there", "\x1b[31mred\x1b[0m", "日本語", "two\nlines", ""), ("a", "b", "c", "d", "e")]
+    text = tfmt.ingest(rows, ["a", "b", "c", "d", "e"]).render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette="none"))
+    assert text.splitlines()[3:6] == [
+        "║ tab here │ \x1b[31mred\x1b[0m │ 日本語 │ two   │   ║",
+        "║          │     │        │ lines │   ║",
+        "╟──────────┼─────┼────────┼───────┼───╢"]
+
+
+def test_a_sampled_table_measures_only_the_sample_even_for_plain_text():
+    table = tfmt.ingest([("ab",), ("abcdefgh",)], ["x"], sample=1)
+    lines = table.render(tfmt.BuiltinRenderer(grid=tfmt.FancyGrid(), palette="none")).splitlines()
+    assert lines[3] == "║ ab ║" and lines[5:8] == ["║ ab ║", "║ cd ║", "║ ef ║"]

@@ -29,6 +29,8 @@ def text_wrap(text: str, width: int=70) -> list[str]:
 
 def ansi_wcswidth(text):
     """Wraps wcswidth() with stripping of escape characters"""
+    if text.isascii() and text.isprintable():
+        return len(text)  # plain text: no escape sequences, no wide characters (most cells)
     stripped = ANSI_ESCAPE_RE.sub('', text)
     return wcswidth(stripped)
 
@@ -305,15 +307,25 @@ def translate_tabs(text: str) -> str:
 
 def display_width(text: str) -> int:
     """Returns the printable width of a string accounting for escape characters and wide-display unicode characters"""
+    if text.isascii() and text.isprintable():
+        return len(text)  # plain text: no tabs, no escape sequences, no wide characters (most cells)
     return ansi_wcswidth(translate_tabs(text))
+
 
 def pad_to_width(text: str, pad_char: str, align: ColumnAlignment | str, width: int):
     """Returns a string padded out to the specified width"""
-    text = translate_tabs(text)
-    text_width = display_width(text)
+    if text.isascii() and text.isprintable():
+        text_width = len(text)
+    else:
+        text = translate_tabs(text)
+        text_width = ansi_wcswidth(text)
     diff = width - text_width
     if text_width >= width:
         return text
+    if (align is ColumnAlignment.AlignLeft or align is None) and len(pad_char) == 1:
+        return text + pad_char * diff  # the usual case
+    if align is ColumnAlignment.AlignRight and len(pad_char) == 1:
+        return pad_char * diff + text
 
     if align in (ColumnAlignment.AlignLeft, ColumnAlignment.AlignLeft.format_string()):
         out_text = text

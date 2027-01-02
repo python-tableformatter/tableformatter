@@ -48,4 +48,4 @@ def test_row_without_a_cell_for_a_column_is_blank():
     a, b = Column("A"), Column("B")
     t = Table(columns=[a, b], rows=[Row.of(None, {a: Cell("x")})])
     lay = compute_layout(t, show_header=True)
-    assert lay.cells == [[["x"], []]]
+    assert lay.cells == [["x", ""]]  # plain one-line text is kept as the text itself; "" is a blank cell

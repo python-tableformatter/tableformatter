@@ -77,9 +77,9 @@ class BuiltinRenderer:
 
         drawn = len(table.rows)
         for rows in more_rows:
-            batch = Batch(rows, layout.column_styles, layout.resolve)
+            batch = Batch(rows, layout.column_styles, layout.resolve, layout.text_is_plain)
             batch_layout = compute_layout(table, False, nested=self._nested, fixed_widths=layout.widths, batch=batch)
-            yield _Drawing(grid, batch_layout, table.row_header, palette, first_row=drawn).rows()
+            yield _Drawing(grid, batch_layout, table.row_header, palette, first_row=drawn, rules=drawing.rules).rows()
             drawn += len(rows)
         yield drawing.bottom()
 
@@ -102,13 +102,16 @@ ANSI_RESET = '\x1b[0m'
 class _Drawing:
     """Draws one layout. `first_row` is the table-wide index of the layout's first row (for streamed batches)."""
 
-    def __init__(self, grid: Grid, layout: Layout, row_header: bool, palette: Palette, first_row: int = 0) -> None:
+    def __init__(self, grid: Grid, layout: Layout, row_header: bool, palette: Palette, first_row: int = 0,
+                 rules: dict[tuple, str] | None = None) -> None:
+        self.rules = rules if rules is not None else {}  # horizontal lines already drawn for these column widths
         self.grid = grid
         self.layout = layout
         self.row_header = row_header
         self.palette = palette
         self.first_row = first_row
         self.out: list[str] = []
+        self.pads = [' ' * padding for padding in layout.paddings]
 
     def _take(self) -> str:
         text = ''.join(self.out)
@@ -148,16 +151,21 @@ class _Drawing:
 
     def _rule(self, left: str, span: str, divider: str, header_divider: str, right: str) -> None:
         """A horizontal line: top border, header divider, row divider or bottom border."""
-        grid, out = self.grid, self.out
-        if grid.border_left:
-            out.append(left)
-        for i, width in enumerate(self.layout.widths):
-            if i > 0 and grid.col_divider:
-                out.append(header_divider if i == 1 and self.row_header else divider)
-            out.append(_fill(span, width + 2 * self.layout.paddings[i]))
-        if grid.border_right:
-            out.append(right)
-        out.append('\n')
+        key = (left, span, divider, header_divider, right)
+        rule = self.rules.get(key)
+        if rule is None:
+            grid, out = self.grid, []
+            if grid.border_left:
+                out.append(left)
+            for i, width in enumerate(self.layout.widths):
+                if i > 0 and grid.col_divider:
+                    out.append(header_divider if i == 1 and self.row_header else divider)
+                out.append(_fill(span, width + 2 * self.layout.paddings[i]))
+            if grid.border_right:
+                out.append(right)
+            out.append('\n')
+            rule = self.rules[key] = ''.join(out)
+        self.out.append(rule)
 
     def _divider(self, column_index: int, row_index: int | None) -> None:
         if column_index > 0 and self.grid.col_divider:
@@ -195,24 +203,47 @@ class _Drawing:
         height = layout.row_heights[index]
         styles = layout.cell_styles[index]
         row_index = self.first_row + index  # grids colour alternate rows by the table-wide index
+        # A grid's edges and dividers depend on the row only, so they are asked for once per row.
+        left = grid.border_left_span(row_index) if grid.border_left else ''
+        right = (grid.border_right_span(row_index) if grid.border_right else '') + '\n'
+        divided = grid.col_divider and len(cells) > 1
+        divider = grid.col_divider_span(row_index) if divided else ''
+        first_divider = grid.header_col_divider_span(row_index) if divided and self.row_header else divider
+        pads, widths, pad_char = self.pads, layout.widths, grid.cell_pad_char
+        simple_pad = len(pad_char) == 1
         for line in range(height):
-            if grid.border_left:
-                out.append(grid.border_left_span(row_index))
+            parts = [left]  # one string per drawn line goes to the output, not one per piece
+            append = parts.append
             for i, lines in enumerate(cells):
-                self._divider(i, row_index)
-                pad = ' ' * layout.paddings[i]
-                out.append(pad)
-                mapped = _mapped_line(line, height, lines, styles[i].cell_valign)
-                text = lines[mapped] if 0 <= mapped < len(lines) else ''
-                color = styles[i].text_color or ''
-                colorize = bool(text.strip()) and bool(color)
-                text = pad_to_width(text, pad_char=grid.cell_pad_char, align=styles[i].cell_halign,
-                                    width=layout.widths[i])
-                out.append(color + text if colorize else text)
-                out.append(pad)
+                style = styles[i]
+                if height == 1 and type(lines) is str:
+                    text = lines  # plain text on the row's only line (most cells)
+                else:
+                    if type(lines) is str:
+                        lines = [lines] if lines else []
+                    mapped = _mapped_line(line, height, lines, style.cell_valign)
+                    text = lines[mapped] if 0 <= mapped < len(lines) else ''
+                color = style.text_color
+                colorize = bool(color) and bool(text.strip())
+                if simple_pad and text.isascii() and text.isprintable():  # plain text: padded here, not by a call
+                    room = widths[i] - len(text)
+                    if room > 0:
+                        align = style.cell_halign
+                        if align is ColumnAlignment.AlignLeft or align is None:
+                            text += pad_char * room
+                        elif align is ColumnAlignment.AlignRight:
+                            text = pad_char * room + text
+                        else:
+                            text = pad_to_width(text, pad_char=pad_char, align=align, width=widths[i])
+                else:
+                    text = pad_to_width(text, pad_char=pad_char, align=style.cell_halign, width=widths[i])
+                pad = pads[i]
+                if i:
+                    append(first_divider if i == 1 else divider)
                 if colorize:
                     # With no colour library the palette has no reset; an escape-code colour still must end here.
-                    out.append(self.palette.reset or (ANSI_RESET if '\x1b' in color else ''))
-            if grid.border_right:
-                out.append(grid.border_right_span(row_index))
-            out.append('\n')
+                    append(pad + color + text + pad + (self.palette.reset or (ANSI_RESET if '\x1b' in color else '')))
+                else:
+                    append(pad + text + pad)
+            append(right)
+            out.append(''.join(parts))

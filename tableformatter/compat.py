@@ -94,6 +94,12 @@ class _Position:
     index: int
 
     def get(self, item: Any) -> Any:
+        kind = type(item)
+        if kind is tuple or kind is list:  # nearly every row: skip the questions asked of stranger entries
+            try:
+                return item[self.index]
+            except IndexError:
+                return MISSING
         if _has_no_positions(item) and is_scalar(item):
             return item if self.index == 0 else MISSING  # a plain value is a row of one (0.1.x raised an error)
         try:
@@ -223,7 +229,7 @@ def legacy_table(rows: Any,
         # No columns given: the same guessing as ingest().
         table = ingest(rows)
         for row in table.rows:
-            if row.style.text_color is None:
+            if row_tagger is not None and row.style.text_color is None:
                 options = _tag(row_tagger, row.item)
                 if ROW_OPT_TEXT_COLOR in options:
                     row.style.text_color = options[ROW_OPT_TEXT_COLOR]
@@ -276,8 +282,9 @@ def legacy_table(rows: Any,
             item, options = given.item, _tag(row_tagger, given.item)  # tfmt.Row(a_dict): the dict is the row
         else:
             item, options = _positional_entry(given.values if given is not None else entry, len(columns), row_tagger)
-        row_style = copy.copy(given.style) if given is not None else Style()
-        if row_style.text_color is None and ROW_OPT_TEXT_COLOR in options:
+        row_style = copy.copy(given.style) if given is not None and given.has_style() else None  # None: no style
+        if ROW_OPT_TEXT_COLOR in options and (row_style is None or row_style.text_color is None):
+            row_style = row_style if row_style is not None else Style()
             row_style.text_color = options[ROW_OPT_TEXT_COLOR]
         items.append(item)
         row_styles.append(row_style)

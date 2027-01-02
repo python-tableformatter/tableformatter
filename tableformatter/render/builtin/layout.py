@@ -20,8 +20,9 @@ class Layout:
     header: list[list[str]] | None
     """Wrapped header lines per column; None when the header is hidden."""
     header_height: int
-    cells: list[list[list[str]]]
-    """[row][column] -> wrapped lines."""
+    cells: list[list[list[str] | str]]
+    """[row][column] -> the cell's wrapped lines; or, for plain text on one line (most cells), the text itself,
+    which saves a list per cell. '' is a cell with no lines."""
     row_heights: list[int]
     column_styles: list[Style]
     """Resolved style of each column (defaults, table, column)."""
@@ -29,6 +30,8 @@ class Layout:
     """[row][column] -> resolved style of each cell."""
     resolve: Callable[[Column, Cell], str | Table] | None = None
     """What worked out each cell's text; later batches of a stream use it again."""
+    text_is_plain: bool = False
+    """No formatter is registered for str, so text cells need no resolving; for later batches too."""
 
 
 @dataclass
@@ -38,6 +41,7 @@ class Batch:
     rows: list[Row]
     column_styles: list[Style]
     resolve: Callable[[Column, Cell], str | Table]
+    text_is_plain: bool = False
 
 
 def fit_widths(widths: list[int], minimums: list[int], available: int) -> list[int]:
@@ -85,75 +89,112 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
     """
     column_count = len(table.columns)
     if batch is not None:
-        rows, column_styles, resolve = batch.rows, batch.column_styles, batch.resolve
+        rows, column_styles, resolve, text_is_plain = batch.rows, batch.column_styles, batch.resolve, batch.text_is_plain
     else:
         rows = table.rows
         column_styles = [table.resolve_style(i) for i in range(column_count)]
         resolver = Resolver(table)
         resolver.prepare(rows[:table.sample] if table.sample else rows)
-        resolve = resolver.resolve
+        resolve, text_is_plain = resolver.resolve, resolver.text_is_plain
     max_widths = [style.max_width or 0 for style in column_styles]
 
     raw_cells = []
     whole: set[tuple[int, int]] = set()  # cells holding a drawn table: never wrapped or truncated
     whole_widths = [0] * column_count
+    # With a sample, only the first rows are measured; the widths found are then frozen for the rest.
+    sample = table.sample if batch is None and table.sample is not None and table.sample < len(rows) else None
+    measured_rows = len(rows) if sample is None else sample
+    plain_widths = [0] * column_count  # the widest plain one-line text of each column, among the measured rows
+    other: list[tuple[int, int]] = []  # measured cells that are not plain one-line text: measured the long way
+    raw_heights = []
+    # (position, column, text in this column is drawn as it is)
+    indexed_columns = [(i, column, text_is_plain and column.formatter is None) for i, column in enumerate(table.columns)]
     for row_index, row in enumerate(rows):
         row_lines = []
-        for i, column in enumerate(table.columns):
-            shown = resolve(column, row.cell(column))
-            if type(shown) is not str:
+        height = 1
+        row_cells = row.cells
+        is_measured = row_index < measured_rows
+        for i, column, plain_text in indexed_columns:
+            cell = row_cells.get(column)
+            if cell is None:
+                cell = row.cell(column)
+            shown = cell.value
+            if type(shown) is str and plain_text and cell.formatter is None:
+                pass  # text with no formatter anywhere: what Resolver.resolve would return, without the call
+            elif type(shown := resolve(column, cell)) is not str:
                 if isinstance(shown, Table):
                     lines = nested(shown).splitlines()
                     whole.add((row_index, i))
                     whole_widths[i] = max([whole_widths[i], *map(display_width, lines)])
                     row_lines.append(lines)
+                    height = max(height, len(lines))
+                    if is_measured:
+                        other.append((row_index, i))
                     continue
                 shown = str(shown)
-            row_lines.append(shown.splitlines())
+            if shown.isascii() and shown.isprintable():  # plain text on one line (most cells): kept as it is
+                row_lines.append(shown)
+                if is_measured and len(shown) > plain_widths[i]:
+                    plain_widths[i] = len(shown)
+            else:
+                lines = shown.splitlines()
+                row_lines.append(lines)
+                height = max(height, len(lines))
+                if is_measured:
+                    other.append((row_index, i))
         raw_cells.append(row_lines)
+        raw_heights.append(height)
 
     # Resolve every cell's style first: a row or a cell may carry its own width limits.
     row_merges: dict[tuple, list[Style]] = {}
     cell_styles = [row_cell_styles(column_styles, row, table.columns, row_merges) for row in rows]
-    # When no cell differs from its column, the column's limits are the only ones (the common, fast case).
-    uniform = all(style is column_styles[i] for styles in cell_styles for i, style in enumerate(styles))
+    # When no cell's width limits differ from its column's, the column's limits are the only ones (the common,
+    # fast case). Rows with equal styles share one list of merged styles, so each such list is looked at once.
+    uniform = True
+    same_limits = {id(column_styles)}  # cell_styles keeps every list alive, so an id names one list
+    for styles in cell_styles:
+        if id(styles) not in same_limits:
+            if not all(map(_same_limits, styles, column_styles)):
+                uniform = False
+                break
+            same_limits.add(id(styles))
 
-    widths = [0] * column_count
-    header_lines = [(column.header or '').splitlines() or [''] for column in table.columns]
-    if show_header:
-        widths = [max(map(display_width, lines)) for lines in header_lines]
-    # With a sample, only the first rows are measured; the widths found are then frozen for the rest.
-    sample = table.sample if batch is None and table.sample is not None and table.sample < len(raw_cells) else None
-    measured = raw_cells if sample is None else raw_cells[:sample]
-    if uniform:
-        for row_lines in measured:
-            for i, lines in enumerate(row_lines):
+    header_lines = [(column.header or '').splitlines() or [''] for column in table.columns] if show_header else []
+    if fixed_widths is None:  # given widths need no measuring (rows streamed after the first ones)
+        widths = [0] * column_count
+        if show_header:
+            widths = [max(map(display_width, lines)) for lines in header_lines]
+        measured = raw_cells if sample is None else raw_cells[:sample]
+        if uniform:
+            widths = [max(width, plain) for width, plain in zip(widths, plain_widths, strict=True)]
+            for row_index, i in other:
+                lines = raw_cells[row_index][i]
                 if lines:
                     widths[i] = max(widths[i], *map(display_width, lines))
-        for i, style in enumerate(column_styles):
-            if 0 < max_widths[i] < widths[i]:
-                widths[i] = max_widths[i]
-            widths[i] = max(widths[i], style.min_width or 0)
-    else:
-        # The header obeys the column's limit; each cell obeys its own.
-        widths = [min(width, max_widths[i]) if max_widths[i] > 0 else width for i, width in enumerate(widths)]
-        for row_lines, styles in zip(measured, cell_styles, strict=False):
-            for i, lines in enumerate(row_lines):
-                style = styles[i]
-                natural = max(map(display_width, lines)) if lines else 0
-                own_max = style.max_width or 0
-                widths[i] = max(widths[i], min(natural, own_max) if own_max > 0 else natural, style.min_width or 0)
-        widths = [max(width, style.min_width or 0) for width, style in zip(widths, column_styles, strict=True)]
-    if sample is not None:
-        widths = [max(width, 1) for width in widths]  # a later value needs at least one character to wrap into
+            for i, style in enumerate(column_styles):
+                if 0 < max_widths[i] < widths[i]:
+                    widths[i] = max_widths[i]
+                widths[i] = max(widths[i], style.min_width or 0)
+        else:
+            # The header obeys the column's limit; each cell obeys its own.
+            widths = [min(width, max_widths[i]) if max_widths[i] > 0 else width for i, width in enumerate(widths)]
+            for row_lines, styles in zip(measured, cell_styles, strict=False):
+                for i, lines in enumerate(row_lines):
+                    style = styles[i]
+                    natural = len(lines) if type(lines) is str else max(map(display_width, lines)) if lines else 0
+                    own_max = style.max_width or 0
+                    widths[i] = max(widths[i], min(natural, own_max) if own_max > 0 else natural, style.min_width or 0)
+            widths = [max(width, style.min_width or 0) for width, style in zip(widths, column_styles, strict=True)]
+        if sample is not None:
+            widths = [max(width, 1) for width in widths]  # a later value needs at least one character to wrap into
 
-    widths = [max(width, inner) for width, inner in zip(widths, whole_widths, strict=True)]  # tables stay whole
+        widths = [max(width, inner) for width, inner in zip(widths, whole_widths, strict=True)]  # tables stay whole
 
     # caps[i]: a width every cell of the column must fit, on top of its own maximum (None: no such width).
     caps: list[int | None] = [None] * column_count
     if fixed_widths is not None:
         widths = list(fixed_widths)
-        caps = list(widths)
+        caps = fixed_widths
     elif limit is not None:
         available = limit - frame - 2 * sum(style.padding or 0 for style in column_styles)
         # A column is not narrowed below a table drawn inside it: wrapping would break the inner lines.
@@ -179,8 +220,12 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
 
     cells = []
     row_heights = []
-    for row_index, (row_lines, styles) in enumerate(zip(raw_cells, cell_styles, strict=True)):
-        wrapped_row = []
+    if uniform and sample is None and not any(max_widths) and not any(cap is not None for cap in caps):
+        # No column has a maximum width, so nothing wraps or is truncated: the lines stand as they are.
+        cells, row_heights, raw_cells = raw_cells, raw_heights, []
+    for row_index, (row_lines, styles) in enumerate(zip(raw_cells, cell_styles, strict=False)):
+        wrapped_row: list[list[str] | str] = []
+        height = 1
         late = sample is not None and row_index >= sample
         for i, lines in enumerate(row_lines):
             style = styles[i]
@@ -188,19 +233,31 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
             cap = widths[i] if late else caps[i]  # past the sample, the frozen width is the cap
             if cap is not None and not 0 < line_max <= cap:
                 line_max = cap
-            if line_max <= 0 or (whole and (row_index, i) in whole):
+            if type(lines) is str:
+                if line_max <= 0 or len(lines) <= line_max:
+                    wrapped_row.append(lines)  # plain text that fits (most cells)
+                    continue
+                lines = [lines]
+            elif line_max <= 0 or (whole and (row_index, i) in whole):
                 wrapped_row.append(lines)  # no maximum width (or a drawn table): nothing to wrap or measure again
+                height = max(height, len(lines))
                 continue
             wrapped = []
             for line in lines:
                 wrapped.extend(_fit_line(line, line_max, style.wrap_mode, style.wrap_prefix or ''))
             wrapped_row.append(wrapped)
+            height = max(height, len(wrapped))
         cells.append(wrapped_row)
-        row_heights.append(max([1, *(len(lines) for lines in wrapped_row)]))
+        row_heights.append(height)
 
     return Layout(widths=widths, paddings=[style.padding or 0 for style in column_styles], header=header,
                   header_height=header_height, cells=cells, row_heights=row_heights,
-                  column_styles=column_styles, cell_styles=cell_styles, resolve=resolve)
+                  column_styles=column_styles, cell_styles=cell_styles, resolve=resolve, text_is_plain=text_is_plain)
+
+
+def _same_limits(style: Style, column_style: Style) -> bool:
+    return style is column_style or ((style.max_width or 0) == (column_style.max_width or 0)
+                                     and (style.min_width or 0) == (column_style.min_width or 0))
 
 
 def _fit_line(line: str, line_max: int, wrap_mode: WrapMode | None, wrap_prefix: str) -> list[str]:

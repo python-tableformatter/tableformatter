@@ -289,6 +289,24 @@ Text containing colour codes wraps by its visible width, and each wrapped line k
 columns get very narrow: a table nested in a cell is never narrowed, so its column keeps the nested table's
 width.
 
+**Speed.** Drawing is about twice as fast as 0.1.x. Measured on one machine with Python 3.11, six columns of
+text and numbers, full grid:
+
+| | 10,000 rows | 200,000 rows |
+|---|---|---|
+| tableformatter 1.0, `generate_table()` with columns | 0.15 s | 4.5 s |
+| tableformatter 1.0, `ingest()` with numbers aligned | 0.19 s | 5.0 s |
+| tableformatter 1.0, `stream()` | 0.24 s | 5.0 s |
+| tableformatter 0.1.x | 0.32 s | 7.7 s |
+| tabulate, `fancy_grid` (with `disable_numparse`) | 0.36 s (0.17 s) | 8.1 s (4.1 s) |
+| prettytable | 0.29 s | 6.1 s |
+| texttable | 0.76 s | 16 s |
+| Rich | 4.6 s | not run |
+
+The libraries do not do the same work, so take this as a rough guide; [benchmarks/compare.py](benchmarks/compare.py)
+runs it on your machine. Plain one-line text with no width limit is the fast case; wrapping, wide characters and
+colour codes inside cells cost more.
+
 `sample` and `tfmt.stream()` are about memory and about seeing the first rows sooner; most of the time goes into
 formatting and drawing each row, so sampling makes a large table only a little faster to draw in full.
 

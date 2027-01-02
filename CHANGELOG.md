@@ -22,6 +22,8 @@ The documentation and examples now import the package as `tfmt` (`import tablefo
     * `Table.transpose()`; transposed tables keep row colours and formatters
     * Fit a table to a width: `Table.max_table_width`, `BuiltinRenderer(width=N)` or `width="terminal"`
     * `sample=N` measures only the first N rows of a large table
+    * Drawing is about twice as fast as 0.1.x (#22); `benchmarks/compare.py` times it against 0.1.x and against
+      tabulate, prettytable, texttable and Rich
     * `tfmt.stream()` draws rows as they arrive
     * Formatters may look at their whole column first: give one a `for_column(values)` method, or subclass
       `tfmt.ColumnFormatter`. `tfmt.AlignDecimal()` is built on it and lines numbers up on the decimal point

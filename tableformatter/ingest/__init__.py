@@ -211,7 +211,11 @@ def names_match(names: Sequence[str], items: Sequence[Any]) -> bool:
     if not names:
         return False
     numpy = sys.modules.get("numpy")
+    dunder = any(name.startswith("__") for name in names)
     for item in items:
+        kind = type(item)
+        if (kind is tuple or kind is list) and not dunder:
+            continue  # all a plain tuple or list has under an ordinary name is its type's methods
         if isinstance(item, Mapping):
             if any(name in item for name in names):
                 return True
