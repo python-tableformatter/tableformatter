@@ -1,6 +1,7 @@
 name: Release
 
-# Pushing a version tag (1.0.0, 1.0.0rc1, ...) builds the package and publishes it to PyPI.
+# Pushing a version tag (1.0.0, 1.0.0rc1, ...) builds the package, publishes it to PyPI and creates the
+# GitHub release (a pre-release when the tag has letters in it).
 # No token is stored: PyPI trusts this workflow (PyPI project settings -> Publishing -> GitHub publisher,
 # with workflow "release.yml" and environment "pypi").
 on:
@@ -46,3 +47,25 @@ jobs:
           path: dist/
       - uses: astral-sh/setup-uv@v6
       - run: uv publish
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # to create the release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Create the GitHub release, with the top section of the changelog as its notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk '/^## /{n++; next} n==1' CHANGELOG.md > notes.md
+          case "$GITHUB_REF_NAME" in
+            *[a-z]*) kind="--prerelease --latest=false" ;;  # 1.0.0rc1, 1.0.0a1, 1.0.0.dev1 ...
+            *) kind="--latest" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag $kind --title "$GITHUB_REF_NAME" --notes-file notes.md dist/*
