@@ -298,7 +298,8 @@ def legacy_table(rows: Any,
     table.row_header = row_show_header
     table.style = style
     for row, row_style in zip(table.rows, row_styles, strict=True):
-        row.style = row_style
+        if row_style is not None:
+            row.style = row_style
     return table.transpose() if transpose else table
 
 

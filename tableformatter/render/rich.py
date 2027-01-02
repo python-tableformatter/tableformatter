@@ -24,7 +24,7 @@ max_table_width; with to_rich() the width is your Console's.
 from __future__ import annotations
 
 import io
-from typing import Any
+from typing import Any, Literal
 
 from ..formatting import Resolver, find_formatter
 from ..model import MISSING, ColumnAlignment, Style, Table, WrapMode, row_cell_styles
@@ -40,12 +40,13 @@ except ImportError as error:  # pragma: no cover - exercised only without Rich
     raise ImportError("tableformatter.render.rich needs the Rich library: pip install tableformatter[rich]") from error
 
 _UNLIMITED = 1_000_000  # a console this wide never narrows a table
-_JUSTIFY = {ColumnAlignment.AlignLeft: "left", ColumnAlignment.AlignCenter: "center",
-            ColumnAlignment.AlignRight: "right"}
-_VERTICAL = {ColumnAlignment.AlignTop: "top", ColumnAlignment.AlignCenter: "middle",
-             ColumnAlignment.AlignBottom: "bottom"}
-_TRUNCATING = {WrapMode.TRUNCATE_END: "ellipsis", WrapMode.TRUNCATE_FRONT: "ellipsis",
-               WrapMode.TRUNCATE_MIDDLE: "ellipsis", WrapMode.TRUNCATE_HARD: "crop"}
+_JUSTIFY: dict[ColumnAlignment | None, Literal["left", "center", "right"]] = {
+    ColumnAlignment.AlignLeft: "left", ColumnAlignment.AlignCenter: "center", ColumnAlignment.AlignRight: "right"}
+_VERTICAL: dict[ColumnAlignment | None, Literal["top", "middle", "bottom"]] = {
+    ColumnAlignment.AlignTop: "top", ColumnAlignment.AlignCenter: "middle", ColumnAlignment.AlignBottom: "bottom"}
+_TRUNCATING: dict[WrapMode | None, Literal["ellipsis", "crop"]] = {
+    WrapMode.TRUNCATE_END: "ellipsis", WrapMode.TRUNCATE_FRONT: "ellipsis",
+    WrapMode.TRUNCATE_MIDDLE: "ellipsis", WrapMode.TRUNCATE_HARD: "crop"}
 
 
 def to_rich(table: Table, *, box: rich.box.Box | None = None, **options: Any) -> rich.table.Table:

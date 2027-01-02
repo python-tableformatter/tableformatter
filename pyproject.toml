@@ -44,6 +44,7 @@ dev = [
     "pytest",
     "pytest-cov",
     "ruff",
+    "mypy",
     "numpy",
     "pandas",
     "colorama",
@@ -71,6 +72,10 @@ source = ["tableformatter"]
 [tool.coverage.report]
 precision = 1
 exclude_also = ["if __name__ == .__main__.:"]
+
+[tool.mypy]
+files = ["tableformatter"]
+python_version = "3.10"
 
 [tool.ruff]
 line-length = 127

@@ -55,3 +55,4 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --python 3.12
       - run: uv run ruff check
+      - run: uv run mypy

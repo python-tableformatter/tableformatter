@@ -98,7 +98,7 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
         resolve, text_is_plain = resolver.resolve, resolver.text_is_plain
     max_widths = [style.max_width or 0 for style in column_styles]
 
-    raw_cells = []
+    raw_cells: list[list[list[str] | str]] = []
     whole: set[tuple[int, int]] = set()  # cells holding a drawn table: never wrapped or truncated
     whole_widths = [0] * column_count
     # With a sample, only the first rows are measured; the widths found are then frozen for the rest.
@@ -110,7 +110,7 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
     # (position, column, text in this column is drawn as it is)
     indexed_columns = [(i, column, text_is_plain and column.formatter is None) for i, column in enumerate(table.columns)]
     for row_index, row in enumerate(rows):
-        row_lines = []
+        row_lines: list[list[str] | str] = []
         height = 1
         row_cells = row.cells
         is_measured = row_index < measured_rows
@@ -168,9 +168,9 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
         if uniform:
             widths = [max(width, plain) for width, plain in zip(widths, plain_widths, strict=True)]
             for row_index, i in other:
-                lines = raw_cells[row_index][i]
-                if lines:
-                    widths[i] = max(widths[i], *map(display_width, lines))
+                entry = raw_cells[row_index][i]
+                if entry and not isinstance(entry, str):
+                    widths[i] = max(widths[i], *map(display_width, entry))
             for i, style in enumerate(column_styles):
                 if 0 < max_widths[i] < widths[i]:
                     widths[i] = max_widths[i]
@@ -179,9 +179,9 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
             # The header obeys the column's limit; each cell obeys its own.
             widths = [min(width, max_widths[i]) if max_widths[i] > 0 else width for i, width in enumerate(widths)]
             for row_lines, styles in zip(measured, cell_styles, strict=False):
-                for i, lines in enumerate(row_lines):
+                for i, entry in enumerate(row_lines):
                     style = styles[i]
-                    natural = len(lines) if type(lines) is str else max(map(display_width, lines)) if lines else 0
+                    natural = len(entry) if isinstance(entry, str) else max(map(display_width, entry)) if entry else 0
                     own_max = style.max_width or 0
                     widths[i] = max(widths[i], min(natural, own_max) if own_max > 0 else natural, style.min_width or 0)
             widths = [max(width, style.min_width or 0) for width, style in zip(widths, column_styles, strict=True)]
@@ -194,7 +194,7 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
     caps: list[int | None] = [None] * column_count
     if fixed_widths is not None:
         widths = list(fixed_widths)
-        caps = fixed_widths
+        caps = [*fixed_widths]
     elif limit is not None:
         available = limit - frame - 2 * sum(style.padding or 0 for style in column_styles)
         # A column is not narrowed below a table drawn inside it: wrapping would break the inner lines.
@@ -218,7 +218,7 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
             header.append(wrapped)
         header_height = max([1, *(len(lines) for lines in header)])
 
-    cells = []
+    cells: list[list[list[str] | str]] = []
     row_heights = []
     if uniform and sample is None and not any(max_widths) and not any(cap is not None for cap in caps):
         # No column has a maximum width, so nothing wraps or is truncated: the lines stand as they are.
@@ -227,23 +227,23 @@ def compute_layout(table: Table, show_header: bool, nested: Callable[[Table], st
         wrapped_row: list[list[str] | str] = []
         height = 1
         late = sample is not None and row_index >= sample
-        for i, lines in enumerate(row_lines):
+        for i, entry in enumerate(row_lines):
             style = styles[i]
             line_max = max_widths[i] if uniform else style.max_width or 0
             cap = widths[i] if late else caps[i]  # past the sample, the frozen width is the cap
             if cap is not None and not 0 < line_max <= cap:
                 line_max = cap
-            if type(lines) is str:
-                if line_max <= 0 or len(lines) <= line_max:
-                    wrapped_row.append(lines)  # plain text that fits (most cells)
+            if isinstance(entry, str):
+                if line_max <= 0 or len(entry) <= line_max:
+                    wrapped_row.append(entry)  # plain text that fits (most cells)
                     continue
-                lines = [lines]
+                entry = [entry]
             elif line_max <= 0 or (whole and (row_index, i) in whole):
-                wrapped_row.append(lines)  # no maximum width (or a drawn table): nothing to wrap or measure again
-                height = max(height, len(lines))
+                wrapped_row.append(entry)  # no maximum width (or a drawn table): nothing to wrap or measure again
+                height = max(height, len(entry))
                 continue
             wrapped = []
-            for line in lines:
+            for line in entry:
                 wrapped.extend(_fit_line(line, line_max, style.wrap_mode, style.wrap_prefix or ''))
             wrapped_row.append(wrapped)
             height = max(height, len(wrapped))

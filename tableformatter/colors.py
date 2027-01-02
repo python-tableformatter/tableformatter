@@ -42,7 +42,7 @@ class Palette:
                        bold=attr('bold'), reset=attr('reset'))
         if name == 'colorama':
             try:
-                from colorama import Back, Fore, Style
+                from colorama import Back, Fore, Style  # type: ignore[import-untyped]
             except ImportError as error:
                 raise ImportError("the 'colorama' library is not installed") from error
             return cls(text_white=Fore.WHITE, text_yellow=Fore.LIGHTYELLOW_EX, text_red=Fore.LIGHTRED_EX,

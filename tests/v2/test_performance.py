@@ -1,14 +1,20 @@
 """Rendering must stay faster than 0.1.x. Timed as a ratio on the same machine, best of several runs.
 
 Measured when the limit was set (2027-01): 0.5x to 0.75x of the 0.1.x time for these tables. The limit leaves room
-for a loaded machine, not for a regression: benchmarks/compare.py shows the real numbers."""
+for a loaded machine, not for a regression: benchmarks/compare.py shows the real numbers.
+
+Not run on CI (where CI is set in the environment): shared runners are too uneven for timing to mean anything."""
 import gc
+import os
 import time
 
 import oracle
+import pytest
 
 import tableformatter as tfmt
 from tableformatter.compat import legacy_table
+
+pytestmark = pytest.mark.skipif(bool(os.environ.get("CI")), reason="timing is a development check, not a CI gate")
 
 ROWS = [tuple(f"r{r}c{c}" if c % 3 else r * c for c in range(10)) for r in range(2000)]
 COLS = [f"Col{c}" for c in range(10)]

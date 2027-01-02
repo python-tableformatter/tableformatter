@@ -38,7 +38,7 @@ def ansi_wcswidth(text):
 # noinspection PyProtectedMember
 class TableTextWrapper(textw.TextWrapper):
     """Internal textwrapper with customized behavior"""
-    _whitespace = textw._whitespace + '\\/'
+    _whitespace = textw._whitespace + '\\/'  # type: ignore[attr-defined]
 
     word_punct = r'[\w!"\'&.,?]'
     letter = r'[^\d\W]'
@@ -312,7 +312,7 @@ def display_width(text: str) -> int:
     return ansi_wcswidth(translate_tabs(text))
 
 
-def pad_to_width(text: str, pad_char: str, align: ColumnAlignment | str, width: int):
+def pad_to_width(text: str, pad_char: str, align: ColumnAlignment | str | None, width: int) -> str:
     """Returns a string padded out to the specified width"""
     if text.isascii() and text.isprintable():
         text_width = len(text)

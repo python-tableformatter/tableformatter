@@ -128,7 +128,8 @@ def build_rows(items: Sequence[Any], columns: Sequence[Column], options: IngestO
     A tfmt.Row among the items carries one row's options: its item is used and its style kept. Row options a
     class declares in __tableformatter__ are applied to rows that have none of their own.
     """
-    accessors = [(column, column.accessor) for column in columns]
+    # A column with no accessor has no cells yet: Row.cell() gives it a missing value when it is asked for.
+    accessors = [(column, column.accessor) for column in columns if column.accessor is not None]
     rows = []
     for item in items:
         given = item if isinstance(item, Row) else None
@@ -167,7 +168,7 @@ def _bind_to_container(columns: Sequence[Any], own: Sequence[Column], *, by_posi
         if not any(column is other for other in unsourced):
             continue
         if by_label:
-            source = labels.get(column.header)
+            source = labels.get(column.header) if column.header is not None else None
             column.accessor = source.accessor if source is not None else KeyAccessor(column.header)
         elif by_position and position < len(own):
             column.accessor = own[position].accessor
@@ -242,7 +243,7 @@ def _has_field(item: Any, name: str) -> bool:
 
 def _inherit_class_options(columns: list[Column], items: list[Any], inspectors: list[ItemInspector]) -> None:
     """A column that names a field takes the options the field's class declares, where the call gave none."""
-    named = {}
+    named: dict[str, list[Column]] = {}
     for column in columns:
         accessor = column.accessor
         name = getattr(accessor, "name", None)  # any accessor that reads a named field, the 0.1.x ones included
@@ -260,7 +261,7 @@ def _inherit_class_options(columns: list[Column], items: list[Any], inspectors: 
             continue
         for template in inspector.columns(item):
             name = getattr(template.accessor, "name", None)
-            for column in named.pop(name, ()):
+            for column in named.pop(name, ()) if isinstance(name, str) else ():
                 column.formatter = column.formatter or template.formatter
                 column.nesting = column.nesting or template.nesting
                 column.description = column.description or template.description
@@ -328,6 +329,7 @@ def child_columns(column: Column, items: list[Any], inspectors: list[ItemInspect
     children = _infer_columns(values, inspectors)
     for child in children:
         child.header = f"{column.header}.{child.header}" if column.header else child.header
+        assert column.accessor is not None and child.accessor is not None  # both columns were found by inspectors
         child.accessor = ChainAccessor(column.accessor, child.accessor)
     if len(values) < len(present):
         # Some rows hold a plain value where others hold fields: those stay, in a column with the old header.

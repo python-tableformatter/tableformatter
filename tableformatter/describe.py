@@ -207,8 +207,9 @@ def _declared_fields(cls: type, standard: bool) -> tuple[bool, list[_Field]]:
     if attrs_fields is not None:
         return True, [_Field(a.name, a.metadata.get(METADATA_KEY), _attrs_standard(a) if standard else None)
                       for a in attrs_fields]
-    if isinstance(getattr(cls, "_fields", None), tuple) and issubclass(cls, tuple):
-        return True, [_Field(name) for name in cls._fields]
+    tuple_fields = getattr(cls, "_fields", None)
+    if isinstance(tuple_fields, tuple) and issubclass(cls, tuple):
+        return True, [_Field(name) for name in tuple_fields]
 
     names: list[str] = []
     slots = [name for klass in reversed(cls.__mro__) for name in _as_names(vars(klass).get("__slots__"))]

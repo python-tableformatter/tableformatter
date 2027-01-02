@@ -63,9 +63,9 @@ class BuiltinRenderer:
         grid = copy.copy(self.grid if self.grid is not None else get_default_grid())
         grid.palette = palette  # on a copy, so the caller's grid is never changed
         show_header = table.header_visible() and grid.show_header
-        limit = table.max_table_width if self.width is None else self.width
-        if limit == "terminal":
-            limit = shutil.get_terminal_size().columns
+        wanted = table.max_table_width if self.width is None else self.width
+        limit = shutil.get_terminal_size().columns if wanted == "terminal" else wanted
+        assert not isinstance(limit, str)  # "terminal" is the only text a width may be
         frame = 0
         if limit is not None:
             frame = (ansi_wcswidth(grid.border_left_span(None)) if grid.border_left else 0) \
@@ -76,6 +76,7 @@ class BuiltinRenderer:
         yield drawing.top() + drawing.rows()
 
         drawn = len(table.rows)
+        assert layout.resolve is not None
         for rows in more_rows:
             batch = Batch(rows, layout.column_styles, layout.resolve, layout.text_is_plain)
             batch_layout = compute_layout(table, False, nested=self._nested, fixed_widths=layout.widths, batch=batch)
@@ -219,11 +220,10 @@ class _Drawing:
                 if height == 1 and type(lines) is str:
                     text = lines  # plain text on the row's only line (most cells)
                 else:
-                    if type(lines) is str:
-                        lines = [lines] if lines else []
-                    mapped = _mapped_line(line, height, lines, style.cell_valign)
-                    text = lines[mapped] if 0 <= mapped < len(lines) else ''
-                color = style.text_color
+                    cell_lines = ([lines] if lines else []) if isinstance(lines, str) else lines
+                    mapped = _mapped_line(line, height, cell_lines, style.cell_valign)
+                    text = cell_lines[mapped] if 0 <= mapped < len(cell_lines) else ''
+                color = style.text_color or ''
                 colorize = bool(color) and bool(text.strip())
                 if simple_pad and text.isascii() and text.isprintable():  # plain text: padded here, not by a call
                     room = widths[i] - len(text)

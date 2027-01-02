@@ -22,7 +22,7 @@ import re
 import shutil
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any, NoReturn
 
 from wcwidth import wcwidth
@@ -34,8 +34,8 @@ from .render.builtin.text import display_width
 QUIET = 0.3  # seconds without a new line before a live stream's first rows are drawn
 SAMPLE = 1000
 HEADED = ("csv", "tsv", "columns", "words")  # formats whose first line names the columns
-GRIDS = {"fancy": tfmt.FancyGrid, "alternating": tfmt.AlternatingRowGrid, "sparse": tfmt.SparseGrid,
-         "inner": tfmt.InnerGrid}
+GRIDS: dict[str, Callable[[], tfmt.Grid]] = {
+    "fancy": tfmt.FancyGrid, "alternating": tfmt.AlternatingRowGrid, "sparse": tfmt.SparseGrid, "inner": tfmt.InnerGrid}
 WRAPS = {"wrap": tfmt.WrapMode.WRAP, "truncate": tfmt.WrapMode.TRUNCATE_END,
          "truncate-middle": tfmt.WrapMode.TRUNCATE_MIDDLE, "truncate-front": tfmt.WrapMode.TRUNCATE_FRONT}
 COLORS = tfmt.Palette(text_white="\x1b[37m", text_yellow="\x1b[93m", text_red="\x1b[91m", text_green="\x1b[92m",
@@ -115,7 +115,7 @@ class _Lines:
 class _Feed:
     """The first batch of lines and then the live ones, as one iterator that knows where it is."""
 
-    def __init__(self, batch: list[str], lines: _Lines, state: _State) -> None:
+    def __init__(self, batch: list[str], lines: _Lines | _Ended, state: _State) -> None:
         self._batch, self._lines, self._state = batch, lines, state
         self._next = 0
         self.number = 0  # of the line handed out last, counting from 1
@@ -452,7 +452,8 @@ def _columns(shown: list[str], rows: list[list[Any]], spare: int, limit: int | N
         values = [row[index] for row in rows if row[index] != ""]
         right = tfmt.ColumnAlignment.AlignRight if values and all(map(_is_number, values)) else None
         widths = [_measured(value) for value in [name, *values]]
-        room = max(widths) + spare // len(shown) if spare > 0 and None not in widths else None  # type: ignore[type-var]
+        known = [width for width in widths if width is not None]
+        room = max(known) + spare // len(shown) if spare > 0 and len(known) == len(widths) else None
         if room and limit:
             room = min(room, limit)
         columns.append(tfmt.Column(name, cell_halign=right, header_halign=right, min_width=room,
@@ -460,7 +461,7 @@ def _columns(shown: list[str], rows: list[list[Any]], spare: int, limit: int | N
     return columns
 
 
-def _draw(args: argparse.Namespace, lines: _Lines, batch: list[str], out: _Output, state: _State) -> int:
+def _draw(args: argparse.Namespace, lines: _Lines | _Ended, batch: list[str], out: _Output, state: _State) -> int:
     feed = _Feed(batch, lines, state)
     feed.number = args.skip if isinstance(lines, _Lines) else 0
     if args.format == "columns":
